@@ -29,6 +29,8 @@ export async function applyPaymobResult(r: PaymobResult): Promise<{ id: string; 
       .update({ payment_status: "paid", paymob_transaction_id: r.transactionId })
       .eq("id", order.id)
       .eq("payment_status", "pending");
+  } else if (outcome === "markRefunded") {
+    await db.rpc("mark_refunded", { p_order_id: order.id, p_refund_id: null, p_actor: null });
   } else if (outcome === "markFailed") {
     const { data: changed } = await db
       .from("orders")

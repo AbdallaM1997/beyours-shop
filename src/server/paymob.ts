@@ -88,3 +88,41 @@ export async function createPaymobCheckout(input: IntentionInput): Promise<{ url
   url.searchParams.set("clientSecret", body.client_secret);
   return { url: url.toString(), paymobOrderId: String(body.intention_order_id) };
 }
+
+export class PaymobRefundError extends Error {}
+
+/**
+ * Give a payment back in full. Tries a refund; for cards, falls back to a void (Paymob only allows
+ * voids before settlement, usually the same day, and some acquirers refuse refunds until then).
+ * Returns the refund / void transaction id. Throws PaymobRefundError with Paymob's message.
+ */
+export async function refundPaymobPayment(input: {
+  method: Exclude<PaymentMethod, "cod">;
+  transactionId: string;
+  amountCents: number;
+}): Promise<{ refundId: string; via: "refund" | "void" }> {
+  const config = paymobConfig(input.method);
+  if (!config) throw new PaymobRefundError("Paymob isn't configured on this server.");
+
+  const call = async (path: "refund" | "void", body: Record<string, string>) => {
+    const res = await fetch(`${API}/api/acceptance/void_refund/${path}`, {
+      method: "POST",
+      headers: { Authorization: `Token ${config.secretKey}`, "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      cache: "no-store",
+    });
+    const json = (await res.json().catch(() => null)) as { id?: number | string; success?: boolean; pending?: boolean; message?: string; detail?: string } | null;
+    const ok = res.ok && json?.id != null && (json.success === true || json.pending === true);
+    if (!ok) console.error(`Paymob ${path} failed`, res.status);
+    return { ok, id: json?.id != null ? String(json.id) : "", message: json?.message ?? json?.detail ?? `HTTP ${res.status}` };
+  };
+
+  const refund = await call("refund", { transaction_id: input.transactionId, amount_cents: String(input.amountCents) });
+  if (refund.ok) return { refundId: refund.id, via: "refund" };
+
+  if (input.method === "card") {
+    const voided = await call("void", { transaction_id: input.transactionId });
+    if (voided.ok) return { refundId: voided.id, via: "void" };
+  }
+  throw new PaymobRefundError(refund.message);
+}

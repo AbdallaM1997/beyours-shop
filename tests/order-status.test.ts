@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canTransition, nextStatuses, restocksOnCancel, type OrderForStatus } from "@/lib/order-status";
+import { cancelNeedsRefund, canRefund, canTransition, nextStatuses, restocksOnCancel, type OrderForStatus } from "@/lib/order-status";
 
 const cod: OrderForStatus = { status: "new", paymentMethod: "cod", paymentStatus: "pending", hasCustomDesign: false };
 
@@ -37,5 +37,20 @@ describe("order status", () => {
     expect(nextStatuses({ ...cod, status: "shipped" })).toEqual(["delivered", "returned"]);
     expect(restocksOnCancel("printing")).toBe(true);
     expect(restocksOnCancel("shipped")).toBe(false);
+  });
+});
+
+describe("refunds", () => {
+  it("only refunds paid online orders with a Paymob transaction", () => {
+    expect(canRefund({ paymentMethod: "card", paymentStatus: "paid", paymobTransactionId: "123" })).toBe(true);
+    expect(canRefund({ paymentMethod: "wallet", paymentStatus: "paid", paymobTransactionId: "123" })).toBe(true);
+    expect(canRefund({ paymentMethod: "card", paymentStatus: "refunded", paymobTransactionId: "123" })).toBe(false);
+    expect(canRefund({ paymentMethod: "card", paymentStatus: "paid", paymobTransactionId: null })).toBe(false);
+    expect(canRefund({ paymentMethod: "cod", paymentStatus: "paid", paymobTransactionId: null })).toBe(false);
+  });
+  it("requires a refund when cancelling a paid online order", () => {
+    expect(cancelNeedsRefund({ paymentMethod: "card", paymentStatus: "paid" })).toBe(true);
+    expect(cancelNeedsRefund({ paymentMethod: "card", paymentStatus: "pending" })).toBe(false);
+    expect(cancelNeedsRefund({ paymentMethod: "cod", paymentStatus: "pending" })).toBe(false);
   });
 });
