@@ -161,6 +161,9 @@ export class StudioEditor {
     }
     if (this.disposed) return;
     this.canvas.discardActiveObject();
+    // Keep the canvas's own wording of the scene: a saved scene reads differently from a fresh
+    // snapshot (property order, defaults), and the next commit would count that as a change.
+    this.sides[this.side].current = this.snapshot();
     this.restoring = false;
     this.canvas.requestRenderAll();
     this.emit();

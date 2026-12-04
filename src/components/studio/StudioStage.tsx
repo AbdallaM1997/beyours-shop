@@ -1,11 +1,25 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useTranslations } from "next-intl";
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { TeeShape } from "@/components/ui/TeeShape";
 import { cn } from "@/lib/cn";
 import { printAreaStyle, STUDIO_SIDES, type StudioSide } from "@/lib/studio";
 import { StudioEditor, type EditorState } from "./editor";
+import type { Lighting } from "./TeeScene";
+
+function Loading3D() {
+  const t = useTranslations("studio.canvas.three");
+  return (
+    <p role="status" className="grid aspect-[400/420] w-full max-w-[520px] place-items-center font-bold text-muted">
+      {t("loading")}
+    </p>
+  );
+}
+
+// three.js is big: it loads only when someone opens the 3D view.
+const Tee3D = dynamic(() => import("./Tee3D"), { ssr: false, loading: Loading3D });
 
 type Props = {
   color: string;
@@ -16,7 +30,10 @@ type Props = {
 
 const toolButton = "rounded-full px-3 py-1.5 text-sm font-bold disabled:opacity-40";
 
-/** The tee with the editor laid over its print area, and the toolbar above it (Figma frame 03, centre). */
+/**
+ * The tee with the editor laid over its print area, and the toolbar above it (Figma frame 03, centre).
+ * The 3D view (frame 03b) replaces the flat tee; the editor stays mounted, hidden, so nothing is lost.
+ */
 export function StudioStage({ color, state, onReady, onChange }: Props) {
   const t = useTranslations("studio.canvas");
   const canvasEl = useRef<HTMLCanvasElement>(null);
@@ -24,12 +41,16 @@ export function StudioStage({ color, state, onReady, onChange }: Props) {
   const editor = useRef<StudioEditor | null>(null);
   const changeRef = useRef(onChange);
   changeRef.current = onChange;
+  const [view, setView] = useState<"2d" | "3d">("2d");
+  const [lighting, setLighting] = useState<Lighting>("studio");
+  const getScenes = useCallback(() => editor.current?.scene() ?? null, []);
 
   useEffect(() => {
     const ed = new StudioEditor(canvasEl.current!, (s) => changeRef.current(s));
     editor.current = ed;
     onReady(ed);
-    const fit = () => area.current && ed.resize(area.current.clientWidth);
+    // Skipped while the 3D view hides the flat tee (width 0).
+    const fit = () => area.current?.clientWidth && ed.resize(area.current.clientWidth);
     fit();
     const ro = new ResizeObserver(fit);
     ro.observe(area.current!);
@@ -54,8 +75,22 @@ export function StudioStage({ color, state, onReady, onChange }: Props) {
 
   return (
     <div className="flex flex-col items-center gap-4">
-      <div role="toolbar" aria-label={t("toolbar")} className="flex items-center gap-1 rounded-full border-2 border-ink bg-paper p-1">
-        {STUDIO_SIDES.map((s: StudioSide) => (
+      <div role="toolbar" aria-label={t("toolbar")} className="flex flex-wrap items-center justify-center gap-1 rounded-3xl border-2 border-ink bg-paper p-1">
+        <div role="group" aria-label={t("views")} className="flex gap-0.5 rounded-full bg-mist p-0.5">
+          {(["2d", "3d"] as const).map((v) => (
+            <button
+              key={v}
+              type="button"
+              aria-pressed={view === v}
+              onClick={() => setView(v)}
+              className={cn(toolButton, view === v ? (v === "3d" ? "bg-brand-lime text-ink" : "bg-ink text-paper") : "text-ink")}
+            >
+              {t(v === "2d" ? "view2d" : "view3d")}
+            </button>
+          ))}
+        </div>
+        <span className="mx-1 h-5 w-px bg-line" aria-hidden="true" />
+        {view === "2d" && STUDIO_SIDES.map((s: StudioSide) => (
           <button
             key={s}
             type="button"
@@ -75,10 +110,23 @@ export function StudioStage({ color, state, onReady, onChange }: Props) {
           <span aria-hidden="true">↷ </span>
           {t("redo")}
         </button>
+        {view === "3d" && (
+          <button
+            type="button"
+            className={cn(toolButton, lighting === "sun" && "bg-brand-yellow")}
+            aria-pressed={lighting === "sun"}
+            onClick={() => setLighting((l) => (l === "studio" ? "sun" : "studio"))}
+          >
+            <span aria-hidden="true">☀ </span>
+            {t("lighting")}
+          </button>
+        )}
       </div>
 
+      {view === "3d" && <Tee3D color={color} getScenes={getScenes} revision={state.revision} side={state.side} lighting={lighting} />}
+
       {/* The tee is a picture; the print area is never mirrored in Arabic. */}
-      <div dir="ltr" className="relative w-full max-w-[520px]">
+      <div dir="ltr" className={cn("relative w-full max-w-[520px]", view === "3d" && "hidden")}>
         <TeeShape color={color} className="w-full drop-shadow-[6px_6px_0_rgba(0,0,0,0.12)]" />
         <div ref={area} className="absolute" style={printAreaStyle()}>
           <span dir="auto" className="pointer-events-none absolute -top-5 start-0 whitespace-nowrap text-[11px] font-bold text-paper mix-blend-difference">
@@ -96,7 +144,7 @@ export function StudioStage({ color, state, onReady, onChange }: Props) {
 
       <p className="rounded-full border-2 border-line bg-paper px-4 py-1.5 text-center text-xs font-bold">
         <span aria-hidden="true">🛡️ </span>
-        {t("checked")}
+        {view === "3d" ? t("three.checked") : t("checked")}
       </p>
     </div>
   );
