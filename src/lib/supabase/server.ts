@@ -8,7 +8,7 @@ export async function createClient() {
   const cookieStore = await cookies();
   return createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
     {
       cookies: {
         getAll: () => cookieStore.getAll(),
@@ -24,9 +24,9 @@ export async function createClient() {
   );
 }
 
-/** Service-role client. Server only — bypasses RLS. Use for webhooks, logging and admin jobs. */
+/** Secret-key (service-role) client. Server only — bypasses RLS. Use for webhooks, logging and admin jobs. */
 export function createServiceClient() {
-  return createAdminClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, {
+  return createAdminClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SECRET_KEY!, {
     auth: { persistSession: false },
   });
 }

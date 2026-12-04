@@ -33,12 +33,13 @@ cp .env.example .env.local   # fill in your keys
 npm run dev                  # http://localhost:3000 → redirects to /ar
 ```
 
-Database (needs the [Supabase CLI](https://supabase.com/docs/guides/cli)):
+Database (needs the [Supabase CLI](https://supabase.com/docs/guides/cli): `brew install supabase/tap/supabase`):
 
 ```bash
-npx supabase link --project-ref <your-project-ref>
-npx supabase db push          # applies supabase/migrations
-psql "$DATABASE_URL" -f supabase/seed.sql   # optional sample data
+supabase login
+supabase link --project-ref <your-project-ref>
+supabase db push --remote --dry-run --include-seed   # see what would change
+supabase db push --remote --include-seed              # migrations + sample data (first time)
 ```
 
 ## Scripts
