@@ -52,6 +52,8 @@ new → design_check (custom only) → printing → ready → shipped → delive
 - [x] M1 remaining: /dev/ui component page (dev only), Home "New drop" reads Supabase products (`src/server/products.ts`, falls back to sample data without keys), Supabase session refresh in `src/middleware.ts`, `products.display_color` (migration 0002)
 - [x] M2 Storefront: shop (`?c=boys|girls|baby`, unisex shows in boys + girls), product page (colour/size/qty → variant), cart in localStorage (`src/components/cart/cart-store.ts`, display prices only — server must recalculate at checkout), size guide, shipping & returns (fees from `shipping_zones`), FAQ. Open: real size-chart numbers (`src/lib/size-guide.ts`), returns policy wording, WhatsApp number, match Figma frame 02
 - [ ] M3 Checkout, Paymob + COD, accounts, admin Orders + Products
+  - [x] Accounts: customer passwordless login at `/[locale]/login` (email magic link → `/auth/callback`; SMS code behind `NEXT_PUBLIC_PHONE_LOGIN_ENABLED`, Egyptian numbers normalised in `src/lib/auth.ts`), `/[locale]/account`, guest checkout allowed (no login needed). Staff email + password at `/admin/login`; middleware redirects signed-out visitors, `admin/(dashboard)/layout.tsx` checks `profiles.role` (owner, fulfilment, designer). Session helpers in `src/server/session.ts`, actions in `src/server/auth-actions.ts`. Redirect targets always go through `safeNextPath`.
+  - [ ] Checkout + COD, Paymob, order history on /account, admin Orders + Products
 - [ ] M4 Design Studio: editor, Nano Banana generate/edit, print export, 3D preview
 - [ ] M5 Admin: overview, custom designs queue, customers, settings
 - [ ] M6 QA, performance, SEO, beta

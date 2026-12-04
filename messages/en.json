@@ -144,5 +144,41 @@
       "q6": "Can I put a cartoon character or a brand logo on a tee?",
       "a6": "No — we can only print original designs, so the studio blocks known characters, brands and logos."
     }
+  },
+  "login": {
+    "title": "Log in",
+    "subtitle": "No password needed. We’ll send you a link or a code.",
+    "tabEmail": "Email",
+    "tabPhone": "Phone",
+    "emailLabel": "Email",
+    "emailPlaceholder": "you@example.com",
+    "sendLink": "Send me a login link",
+    "linkSent": "Check your inbox! We sent a login link to {email}. Open it on this device.",
+    "useDifferentEmail": "Use a different email",
+    "phoneLabel": "Mobile number",
+    "phonePlaceholder": "010 1234 5678",
+    "sendCode": "Send me a code",
+    "codeLabel": "6-digit code",
+    "codeSent": "We sent a code to {phone}.",
+    "verify": "Log in",
+    "changePhone": "Change number",
+    "sending": "Sending…",
+    "invalidEmail": "Please enter a valid email.",
+    "invalidPhone": "Please enter an Egyptian mobile number (010, 011, 012 or 015).",
+    "invalidCode": "That code didn’t work. Check it and try again.",
+    "genericError": "Something went wrong. Please try again in a minute.",
+    "rateLimited": "Too many tries. Please wait a few minutes and try again.",
+    "linkError": "That login link has expired or was already used. Please request a new one.",
+    "guestTitle": "Just shopping?",
+    "guestBody": "You don’t need an account — you can check out as a guest.",
+    "guestCta": "Go to cart",
+    "notConfigured": "Login isn’t set up yet."
+  },
+  "account": {
+    "title": "My account",
+    "signedInAs": "Signed in as",
+    "ordersTitle": "My orders",
+    "ordersEmpty": "Your orders will show up here.",
+    "signOut": "Log out"
   }
 }
