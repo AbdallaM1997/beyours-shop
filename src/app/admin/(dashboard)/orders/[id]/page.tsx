@@ -6,12 +6,21 @@ import { StaffNoteForm } from "@/components/admin/StaffNoteForm";
 import { describeEvent, statusLabel, whatsappLink } from "@/lib/order-events";
 import { cancelNeedsRefund, canRefund, nextStatuses } from "@/lib/order-status";
 import { formatPrice } from "@/lib/price";
+import { emailConfigured } from "@/server/email";
 import { getOrderForAdmin } from "@/server/orders";
 import { getStaff } from "@/server/session";
 
 export const dynamic = "force-dynamic";
 
 const date = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Cairo" });
+
+const EMAIL_LABELS: Record<string, string> = {
+  placed: "Order confirmation",
+  shipped: "On the way",
+  delivered: "Delivered",
+  cancelled: "Cancelled",
+  refunded: "Refund",
+};
 
 type Props = { params: Promise<{ id: string }> };
 
@@ -132,6 +141,22 @@ export default async function AdminOrderPage({ params }: Props) {
             </p>
             {order.email && <a href={`mailto:${order.email}`} className="break-all underline">{order.email}</a>}
             <p className="text-sm text-muted">{order.customerId ? "Has an account" : "Guest checkout"}</p>
+            <div className="text-sm">
+              <p className="font-bold">Emails to the customer</p>
+              {!order.email ? (
+                <p className="text-muted">No email address, so no order emails.</p>
+              ) : order.emails.length > 0 ? (
+                <ul className="text-muted">
+                  {order.emails.map((e) => (
+                    <li key={e.kind}>
+                      {EMAIL_LABELS[e.kind] ?? e.kind} · <time dateTime={e.at}>{date.format(new Date(e.at))}</time>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-muted">{emailConfigured() ? "None sent yet." : "Off: Resend isn't set up (RESEND_API_KEY, EMAIL_FROM)."}</p>
+              )}
+            </div>
           </section>
 
           <section className={card}>
