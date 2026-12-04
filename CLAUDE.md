@@ -13,7 +13,7 @@ Plan: "BeYours E-commerce Site — Plan & Milestones" doc.
 - Next.js 15 (App Router) + TypeScript (strict) + Tailwind CSS v4 (tokens live in `src/app/globals.css` under `@theme`, no tailwind.config)
 - Fonts are self-hosted with @fontsource (Fredoka, Nunito, Cairo, Baloo Bhaijaan 2), imported in `src/app/[locale]/layout.tsx`
 - next-intl v4 for ar / en (`src/i18n/`, messages in `messages/*.json`, Arabic is the default locale), with full RTL for Arabic (use logical classes: ms-, me-, ps-, pe-, start-, end-)
-- Supabase: Postgres, Auth, Storage; row-level security on every table
+- Supabase: Postgres, Auth, Storage; row-level security on every table. Env: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (sb_publishable_), `SUPABASE_SECRET_KEY` (sb_secret_, server only)
 - Fabric.js for the 2D shirt editor; React Three Fiber (three.js) for the 3D preview
 - Gemini API (Nano Banana 2, model `gemini-3.1-flash-image`) via `@google/genai`, server-side only
 - Paymob (cards, wallets) + cash on delivery
@@ -23,7 +23,7 @@ Plan: "BeYours E-commerce Site — Plan & Milestones" doc.
 ## Commands
 - `npm run dev` start the app
 - `npm run lint` / `npm run typecheck` / `npm test` / `npm run build`
-- `npx supabase db push` apply migrations in `supabase/migrations`
+- `supabase db push --remote` apply migrations in `supabase/migrations` to the linked project (Supabase CLI 3 targets the local stack without `--remote`; add `--dry-run` first)
 
 ## Brand tokens (Tailwind theme: bg-brand-blue, bg-brand-pink, text-muted, shadow-sticker, font-display ...)
 - blue #2403B8, blue-light #3417C9, pink #F60883, yellow #FFBF03, lime #98F800, ink #000000, paper #FFFFFF
