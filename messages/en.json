@@ -134,7 +134,29 @@
       "redo": "Redo",
       "checked": "Every design is checked by our team before printing",
       "empty": "Add text, a sticker or a photo, or let the AI draw something.",
-      "editor": "Design editor for the {side} of the tee"
+      "editor": "Design editor for the {side} of the tee",
+      "views": "Preview",
+      "view2d": "2D",
+      "view3d": "3D",
+      "lighting": "Lighting",
+      "three": {
+        "sticker": "3D preview · drag to spin",
+        "label": "3D preview of your tee. Drag to turn it, or use the buttons below.",
+        "drag": "Drag the shirt to rotate 360°",
+        "angle": "Turn the tee",
+        "zoomIn": "Zoom in",
+        "zoomOut": "Zoom out",
+        "autoSpin": "Auto-spin",
+        "reset": "Reset view",
+        "loading": "Loading 3D…",
+        "unavailable": "3D isn't available on this device. The 2D view shows exactly what we print.",
+        "checked": "3D is a preview — every design is checked by our team before printing",
+        "front": "Front",
+        "threeQuarterLeft": "¾ Left",
+        "side": "Side",
+        "back": "Back",
+        "threeQuarterRight": "¾ Right"
+      }
     },
     "tee": {
       "title": "Your tee",

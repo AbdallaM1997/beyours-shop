@@ -2,7 +2,8 @@ import { FabricImage, StaticCanvas } from "fabric";
 import { TEE_COLLAR, TEE_PATH } from "@/components/ui/TeeShape";
 import { printSidesOf, type AssetType, type DesignScene, type SceneObject, type SideScene } from "@/lib/design";
 import { setPngDpi } from "@/lib/png";
-import { PRINT_AREA_ON_TEE, PRINT_DPI, PRINT_MULTIPLIER, PRINT_PX, STUDIO_SIDES, TEE_VIEWBOX, type StudioSide } from "@/lib/studio";
+import { DESIGN_UNITS, PRINT_AREA_ON_TEE, PRINT_DPI, PRINT_MULTIPLIER, PRINT_PX, STUDIO_SIDES, TEE_VIEWBOX, type StudioSide } from "@/lib/studio";
+import { resolveColor } from "./color";
 
 export type ExportedDesign = {
   prints: Partial<Record<StudioSide, Blob>>;
@@ -25,12 +26,6 @@ function loadImage(src: string): Promise<HTMLImageElement> {
     img.onerror = () => reject(new Error("Couldn't draw the tee"));
     img.src = src;
   });
-}
-
-/** A theme colour (e.g. "var(--color-brand-pink)") as the browser resolves it, for drawing on a canvas. */
-function resolveColor(value: string) {
-  const name = /^var\((--[\w-]+)\)$/.exec(value)?.[1];
-  return name ? getComputedStyle(document.documentElement).getPropertyValue(name).trim() || "#ffffff" : value;
 }
 
 /** A layer picture at its own resolution: photos as JPEG (smaller), drawings and stickers as PNG (transparency). */
@@ -118,4 +113,32 @@ export async function exportDesign(scenes: Record<StudioSide, string>, teeColor:
 
   if (!preview) throw new Error("Nothing to print");
   return { prints, assets, preview, scene };
+}
+
+/**
+ * Each side's print as a transparent canvas `width` px wide (the 5:6 print area), for the 3D
+ * preview. Sides with nothing visible are left out.
+ */
+export async function renderSides(scenes: Record<StudioSide, string>, width: number): Promise<Partial<Record<StudioSide, HTMLCanvasElement>>> {
+  const height = Math.round((width * DESIGN_UNITS.height) / DESIGN_UNITS.width);
+  const out: Partial<Record<StudioSide, HTMLCanvasElement>> = {};
+  for (const side of STUDIO_SIDES) {
+    const parsed = JSON.parse(scenes[side]) as SideScene;
+    if (!parsed.objects.some((o) => o.visible !== false)) continue;
+    const canvas = new StaticCanvas(undefined, { width, height, enableRetinaScaling: false, renderOnAddRemove: false });
+    try {
+      await canvas.loadFromJSON(scenes[side]);
+      canvas.setZoom(width / DESIGN_UNITS.width);
+      canvas.renderAll();
+      // A plain copy: Fabric clears its own canvas when disposed.
+      const copy = document.createElement("canvas");
+      copy.width = width;
+      copy.height = height;
+      copy.getContext("2d")!.drawImage(canvas.getElement(), 0, 0);
+      out[side] = copy;
+    } finally {
+      void canvas.dispose();
+    }
+  }
+  return out;
 }
