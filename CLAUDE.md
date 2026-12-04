@@ -54,7 +54,8 @@ new → design_check (custom only) → printing → ready → shipped → delive
 - [ ] M3 Checkout, Paymob + COD, accounts, admin Orders + Products
   - [x] Accounts: customer passwordless login at `/[locale]/login` (email magic link → `/auth/callback`; SMS code behind `NEXT_PUBLIC_PHONE_LOGIN_ENABLED`, Egyptian numbers normalised in `src/lib/auth.ts`), `/[locale]/account`, guest checkout allowed (no login needed). Staff email + password at `/admin/login`; middleware redirects signed-out visitors, `admin/(dashboard)/layout.tsx` checks `profiles.role` (owner, fulfilment, designer). Session helpers in `src/server/session.ts`, actions in `src/server/auth-actions.ts`. Redirect targets always go through `safeNextPath`.
   - [x] Checkout at `/[locale]/checkout` (`src/server/checkout.ts` re-prices from the DB; stock reserved by the `place_order` SQL function, released by `cancel_order`), cash on delivery + Paymob card/wallet (Intention API, `src/server/paymob.ts`; HMAC-checked `/api/paymob/webhook` and `/api/paymob/return`, applied in `src/server/payments.ts`), order page `/[locale]/order/[id]`, order history on /account, admin Orders list with status changes (`src/server/admin-orders.ts`, rules in `src/lib/order-status.ts`)
-  - [ ] Admin Products, order detail drawer, emails/SMS on status change
+  - [x] Admin Products at `/admin/products`: create (owner), edit details (owner; slug fixed after creating), stock grid sizes × colours (owner + fulfilment), add a colour (owner); no hard deletes, hide with "Show in the shop". Actions in `src/server/admin-products.ts` use the staff session (RLS), helpers in `src/lib/admin-products.ts`
+  - [ ] Order detail drawer, Paymob refunds on cancel, product photos (Storage), emails/SMS on status change
 - [ ] M4 Design Studio: editor, Nano Banana generate/edit, print export, 3D preview
 - [ ] M5 Admin: overview, custom designs queue, customers, settings
 - [ ] M6 QA, performance, SEO, beta

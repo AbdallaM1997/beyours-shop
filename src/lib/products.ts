@@ -75,6 +75,10 @@ const colorTokens: Record<string, string> = {
 };
 const COLOR_ORDER = Object.keys(colorTokens);
 
+/** Tee colours we stock, in display order. */
+export const TEE_COLORS = ["white", "blue", "pink", "yellow", "lime", "black"] as const;
+export type TeeColor = (typeof TEE_COLORS)[number];
+
 export function colorToken(name: string): string {
   return colorTokens[name] ?? colorTokens.white;
 }
