@@ -1,4 +1,5 @@
 import "server-only";
+import { allApproved, type DesignStatus } from "@/lib/design-review";
 import type { OrderStatus, PaymentStatus } from "@/lib/order-status";
 import type { PaymentMethod } from "@/lib/checkout";
 import { createClient, createServiceClient } from "@/lib/supabase/server";
@@ -26,6 +27,8 @@ export type OrderItemView = {
   slug: string;
   sku: string;
   designId: string | null;
+  /** Where the custom design is in the team's check (null for ready-made tees). */
+  designStatus: DesignStatus | null;
 };
 
 export type OrderView = {
@@ -49,7 +52,7 @@ export type OrderView = {
 
 const ORDER_SELECT =
   "id, number, locale, status, payment_method, payment_status, subtotal, shipping_fee, total, customer_name, phone, email, notes, address, created_at, " +
-  "order_items(qty, unit_price, custom_print_price, design_id, variant:product_variants(age_size, color, sku, product:products(name_en, name_ar, slug)))";
+  "order_items(qty, unit_price, custom_print_price, design_id, design:designs(status), variant:product_variants(age_size, color, sku, product:products(name_en, name_ar, slug)))";
 
 type OrderRow = {
   id: string;
@@ -72,6 +75,7 @@ type OrderRow = {
     unit_price: number;
     custom_print_price: number;
     design_id: string | null;
+    design: { status: DesignStatus } | null;
     variant: { age_size: string; color: string; sku: string; product: { name_en: string; name_ar: string; slug: string } };
   }[];
 };
@@ -103,6 +107,7 @@ function toView(r: OrderRow): OrderView {
       slug: i.variant.product.slug,
       sku: i.variant.sku,
       designId: i.design_id,
+      designStatus: i.design?.status ?? null,
     })),
   };
 }
@@ -139,6 +144,13 @@ export async function listMyOrders(): Promise<OrderSummary[]> {
   }));
 }
 
+type ItemDesign = { design_id: string | null; design: { status: DesignStatus } | { status: DesignStatus }[] | null };
+
+/** Status of each custom design on an order's items. */
+export function designStatuses(items: ItemDesign[]): (DesignStatus | null)[] {
+  return items.filter((i) => i.design_id).map((i) => (Array.isArray(i.design) ? i.design[0]?.status : i.design?.status) ?? null);
+}
+
 export type AdminOrderRow = OrderSummary & {
   customerName: string;
   phone: string;
@@ -146,6 +158,7 @@ export type AdminOrderRow = OrderSummary & {
   governorate: { en: string; ar: string };
   itemCount: number;
   hasCustomDesign: boolean;
+  designsApproved: boolean;
 };
 
 /** Latest orders for the admin list, optionally filtered by status. Staff only (checked by the caller). */
@@ -153,7 +166,7 @@ export async function listOrdersForAdmin(status?: OrderStatus): Promise<AdminOrd
   if (!process.env.SUPABASE_SECRET_KEY) return [];
   let q = createServiceClient()
     .from("orders")
-    .select("id, number, status, payment_status, payment_method, total, created_at, customer_name, phone, address, order_items(qty, design_id)")
+    .select("id, number, status, payment_status, payment_method, total, created_at, customer_name, phone, address, order_items(qty, design_id, design:designs(status))")
     .order("created_at", { ascending: false })
     .limit(100);
   if (status) q = q.eq("status", status);
@@ -172,10 +185,11 @@ export async function listOrdersForAdmin(status?: OrderStatus): Promise<AdminOrd
     governorate: (o.address as OrderAddress).governorate,
     itemCount: o.order_items.reduce((n: number, i: { qty: number }) => n + i.qty, 0),
     hasCustomDesign: o.order_items.some((i: { design_id: string | null }) => !!i.design_id),
+    designsApproved: allApproved(designStatuses(o.order_items)),
   }));
 }
 
-export type OrderEvent = { kind: "placed" | "status" | "payment"; from: string | null; to: string; actor: string | null; at: string };
+export type OrderEvent = { kind: "placed" | "status" | "payment" | "design"; from: string | null; to: string; actor: string | null; at: string };
 
 export type AdminOrderDetail = OrderView & {
   staffNote: string | null;
@@ -185,6 +199,7 @@ export type AdminOrderDetail = OrderView & {
   updatedAt: string;
   customerId: string | null;
   hasCustomDesign: boolean;
+  designsApproved: boolean;
   events: OrderEvent[];
   /** Customer emails Resend accepted, oldest first. */
   emails: { kind: string; at: string }[];
@@ -227,6 +242,7 @@ export async function getOrderForAdmin(id: string): Promise<AdminOrderDetail | n
     updatedAt: extra.updated_at,
     customerId: extra.customer_id,
     hasCustomDesign: view.items.some((i) => !!i.designId),
+    designsApproved: allApproved(view.items.filter((i) => i.designId).map((i) => i.designStatus)),
     events: (events ?? []).map((e) => ({
       kind: e.kind,
       from: e.from_value,

@@ -23,14 +23,17 @@ export type OrderForStatus = {
   paymentStatus: PaymentStatus;
   /** True when any item carries a custom design: it must pass design_check before printing. */
   hasCustomDesign: boolean;
+  /** Every custom design on the order is approved in Admin → Custom designs (true without designs). */
+  designsApproved: boolean;
 };
 
-export type TransitionCheck = { ok: true } | { ok: false; reason: "notAllowed" | "unpaid" | "needsDesignCheck" | "notCustom" };
+export type TransitionCheck = { ok: true } | { ok: false; reason: "notAllowed" | "unpaid" | "needsDesignCheck" | "notCustom" | "designsNotApproved" };
 
 export function canTransition(order: OrderForStatus, to: OrderStatus): TransitionCheck {
   if (!NEXT[order.status].includes(to)) return { ok: false, reason: "notAllowed" };
   if (to === "design_check" && !order.hasCustomDesign) return { ok: false, reason: "notCustom" };
   if (order.status === "new" && to === "printing" && order.hasCustomDesign) return { ok: false, reason: "needsDesignCheck" };
+  if (order.status === "design_check" && to === "printing" && !order.designsApproved) return { ok: false, reason: "designsNotApproved" };
   // Online orders are only worked on once paid. Cash on delivery is collected at the door.
   const paidEnough = order.paymentMethod === "cod" || order.paymentStatus === "paid";
   if (["design_check", "printing", "ready", "shipped"].includes(to) && !paidEnough) return { ok: false, reason: "unpaid" };

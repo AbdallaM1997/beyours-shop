@@ -55,6 +55,9 @@ export function printDpi(scale: number) {
   return Math.round(PRINT_DPI / (scale * PRINT_MULTIPLIER));
 }
 
+/** Below this a picture starts to look soft in print: the Studio warns the customer, the review page the team. */
+export const MIN_PRINT_DPI = 120;
+
 export const STUDIO_SIDES = ["front", "back"] as const;
 export type StudioSide = (typeof STUDIO_SIDES)[number];
 

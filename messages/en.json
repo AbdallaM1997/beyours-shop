@@ -407,7 +407,12 @@
       "wallet": "Mobile wallet"
     },
     "refunded": "Your payment was refunded. It can take a few days to show on your card or wallet.",
-    "withDesign": "With your design (print {print} each)"
+    "withDesign": "With your design (print {print} each)",
+    "designStatus": {
+      "design_check": "Our team is checking your design before printing.",
+      "approved": "✓ Your design is approved for printing.",
+      "rejected": "We'll contact you about a change to your design."
+    }
   },
   "email": {
     "greeting": "Hi {name},",
