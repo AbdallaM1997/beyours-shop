@@ -9,6 +9,11 @@ export function formatPrice(amount: Piasters, locale: string): string {
   }).format(amount / 100);
 }
 
+/** Whole numbers in the page's digits (Arabic-Indic for Arabic, like prices). */
+export function formatNumber(n: number, locale: string): string {
+  return new Intl.NumberFormat(locale === "ar" ? "ar-EG" : "en").format(n);
+}
+
 export type CartLine = { unitPrice: Piasters; qty: number; customPrint?: Piasters };
 
 export function cartSubtotal(lines: CartLine[]): Piasters {

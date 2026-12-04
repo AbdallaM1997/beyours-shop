@@ -19,6 +19,7 @@
     "@google/genai": "^3.0.0",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.119.0",
+    "fabric": "^7.4.0",
     "next": "15.5.29",
     "next-intl": "^4.14.9",
     "react": "19.1.0",

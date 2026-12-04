@@ -1,53 +1,128 @@
 import "server-only";
-import { GoogleGenAI } from "@google/genai";
-import { buildPrompt, checkPrompt, isOverDailyLimit, type GuardResult, type StudioStyle } from "./guard";
+import { imageCost, roundCost, type ImageSize } from "@/lib/ai-cost";
+import { createServiceClient } from "@/lib/supabase/server";
+import { ai } from "./client";
+import {
+  buildEditPrompt,
+  buildPhotoPrompt,
+  buildPrompt,
+  checkPrompt,
+  DAILY_IP_LIMIT,
+  DAILY_LIMIT,
+  type StudioStyle,
+} from "./guard";
+import { checkImage, checkRequest } from "./moderation";
 
-// Nano Banana 2. Check https://ai.google.dev/gemini-api/docs/nanobanana for current model ids.
+// Nano Banana 2. Model ids: https://ai.google.dev/gemini-api/docs/image-generation
 export const IMAGE_MODEL = process.env.GEMINI_IMAGE_MODEL ?? "gemini-3.1-flash-image";
+/** Options are drawn small (cheaper); the print file is upscaled later. */
+export const OPTION_SIZE: ImageSize = "512";
+export const OPTION_COUNT = 4;
 
-let client: GoogleGenAI | null = null;
-function ai() {
-  if (!process.env.GEMINI_API_KEY) throw new Error("GEMINI_API_KEY is not set");
-  client ??= new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
-  return client;
-}
+export type Image = { mimeType: string; data: string };
+export type Who = { userId: string | null; visitorId: string; ipHash: string };
 
-export type GenerateInput = {
+export type StudioRequest = {
+  /** generate: new options from an idea (and optional photo). edit: change one picked image. */
+  mode: "generate" | "edit";
   prompt: string;
   style?: StudioStyle;
-  /** Optional reference photo (e.g. "Cartoon my photo"), base64 without the data: prefix. */
-  referenceImage?: { mimeType: string; data: string };
-  usedToday: number;
+  /** generate: a photo to cartoon. edit: the image to change. */
+  image?: Image;
+  who: Who;
 };
 
-export type GenerateResult =
-  | { ok: true; images: { mimeType: string; data: string }[] }
-  | { ok: false; reason: Exclude<GuardResult, { ok: true }>["reason"] | "rate_limited" | "no_image" };
+export type FailReason = "empty" | "too_long" | "brand_or_character" | "unsafe" | "unsafe_result" | "rate_limited" | "no_image";
+export type StudioResult = { ok: true; images: Image[]; remaining: number } | { ok: false; reason: FailReason; remaining: number };
 
-/**
- * The only place the app talks to the image model. Server-side only.
- * TODO (M4): moderation check on prompt and result, log to `generations` with cost, background removal.
- */
-export async function generateDesign(input: GenerateInput): Promise<GenerateResult> {
-  if (isOverDailyLimit(input.usedToday)) return { ok: false, reason: "rate_limited" };
-  const guard = checkPrompt(input.prompt);
-  if (!guard.ok) return guard;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
-  const parts: Array<{ text: string } | { inlineData: { mimeType: string; data: string } }> = [
-    { text: buildPrompt(guard.prompt, input.style) },
-  ];
-  if (input.referenceImage) parts.push({ inlineData: input.referenceImage });
+/** Requests that reached the model in the last 24 hours, for this customer and this IP. */
+export async function usageToday(who: Who) {
+  const db = createServiceClient();
+  const since = new Date(Date.now() - DAY_MS).toISOString();
+  const own = db.from("generations").select("id", { count: "exact", head: true }).gte("created_at", since).is("reason", null);
+  const [mine, ip] = await Promise.all([
+    who.userId ? own.eq("user_id", who.userId) : own.eq("visitor_id", who.visitorId),
+    db.from("generations").select("id", { count: "exact", head: true }).gte("created_at", since).is("reason", null).eq("ip_hash", who.ipHash),
+  ]);
+  return { mine: mine.count ?? 0, ip: ip.count ?? 0 };
+}
 
-  const response = await ai().models.generateContent({
+export function remainingFrom(usage: { mine: number; ip: number }) {
+  return Math.max(0, Math.min(DAILY_LIMIT - usage.mine, DAILY_IP_LIMIT - usage.ip));
+}
+
+async function log(req: StudioRequest, row: { cost: number; images: number; reason: FailReason | null }) {
+  const { error } = await createServiceClient()
+    .from("generations")
+    .insert({
+      user_id: req.who.userId,
+      visitor_id: req.who.userId ? null : req.who.visitorId,
+      ip_hash: req.who.ipHash,
+      prompt: req.prompt.slice(0, 500),
+      model: IMAGE_MODEL,
+      kind: req.mode,
+      cost_usd: roundCost(row.cost),
+      images: row.images,
+      reason: row.reason,
+      blocked: row.reason !== null,
+    });
+  if (error) console.error("generations log failed", error.message);
+}
+
+async function drawOne(prompt: string, image?: Image): Promise<{ image: Image | null; inputTokens: number }> {
+  const parts: Array<{ text: string } | { inlineData: Image }> = [{ text: prompt }];
+  if (image) parts.push({ inlineData: image });
+  const res = await ai().models.generateContent({
     model: IMAGE_MODEL,
     contents: [{ role: "user", parts }],
-    config: { responseModalities: ["IMAGE"], imageConfig: { aspectRatio: "1:1" } },
+    config: { responseModalities: ["IMAGE"], imageConfig: { aspectRatio: "1:1", imageSize: OPTION_SIZE } },
   });
+  const part = res.candidates?.[0]?.content?.parts?.find((p) => p.inlineData?.data);
+  return {
+    image: part ? { mimeType: part.inlineData!.mimeType ?? "image/png", data: part.inlineData!.data! } : null,
+    inputTokens: res.usageMetadata?.promptTokenCount ?? 0,
+  };
+}
 
-  const images =
-    response.candidates?.[0]?.content?.parts
-      ?.filter((p) => p.inlineData?.data)
-      .map((p) => ({ mimeType: p.inlineData!.mimeType ?? "image/png", data: p.inlineData!.data! })) ?? [];
+/**
+ * The only place the Studio talks to the image model (see CLAUDE.md): daily limits, the word
+ * guard, a safety check of the request, the brand style prompt, the drawing, a safety check of
+ * every image, and a cost log row in `generations`.
+ */
+export async function runStudioRequest(req: StudioRequest): Promise<StudioResult> {
+  const usage = await usageToday(req.who);
+  let remaining = remainingFrom(usage);
+  if (remaining <= 0) return { ok: false, reason: "rate_limited", remaining: 0 };
 
-  return images.length ? { ok: true, images } : { ok: false, reason: "no_image" };
+  const guard = checkPrompt(req.prompt);
+  if (!guard.ok) return { ok: false, reason: guard.reason, remaining };
+
+  // Ask the safety model first: cheap, and nothing is drawn for a bad request.
+  const requestCheck = await checkRequest(guard.prompt, req.mode === "generate" ? req.image : undefined);
+  let cost = requestCheck.costUsd;
+  if (requestCheck.verdict !== "ok") {
+    await log(req, { cost, images: 0, reason: requestCheck.verdict });
+    return { ok: false, reason: requestCheck.verdict, remaining };
+  }
+
+  const prompt =
+    req.mode === "edit" ? buildEditPrompt(guard.prompt) : req.image ? buildPhotoPrompt(guard.prompt, req.style) : buildPrompt(guard.prompt, req.style);
+  const count = req.mode === "edit" ? 1 : OPTION_COUNT;
+  const drawn = await Promise.all(Array.from({ length: count }, () => drawOne(prompt, req.image)));
+  const images = drawn.map((d) => d.image).filter((i): i is Image => !!i);
+  cost += imageCost(images.length, OPTION_SIZE, { inputTokens: drawn.reduce((n, d) => n + d.inputTokens, 0) });
+
+  const checks = await Promise.all(images.map((i) => checkImage(i)));
+  cost += checks.reduce((n, c) => n + c.costUsd, 0);
+  const safe = images.filter((_, n) => checks[n].verdict === "ok");
+
+  const reason: FailReason | null = images.length === 0 ? "no_image" : safe.length === 0 ? "unsafe_result" : null;
+  // Failed drawings are logged for the cost, but don't use up the customer's daily tries.
+  await log(req, { cost, images: safe.length, reason });
+  if (reason) return { ok: false, reason, remaining };
+
+  remaining -= 1;
+  return { ok: true, images: safe, remaining };
 }
