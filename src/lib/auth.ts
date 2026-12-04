@@ -3,7 +3,7 @@
 const ARABIC_DIGITS = "٠١٢٣٤٥٦٧٨٩";
 const PERSIAN_DIGITS = "۰۱۲۳۴۵۶۷۸۹";
 
-function toLatinDigits(input: string) {
+export function toLatinDigits(input: string) {
   return input.replace(/[٠-٩۰-۹]/g, (d) => {
     const i = ARABIC_DIGITS.indexOf(d);
     return String(i >= 0 ? i : PERSIAN_DIGITS.indexOf(d));
