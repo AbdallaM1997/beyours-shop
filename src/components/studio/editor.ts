@@ -1,6 +1,7 @@
 import { Canvas, FabricImage, FabricObject, IText } from "fabric";
 import { removeLightBackground } from "@/lib/remove-background";
-import { DESIGN_UNITS, placeImage, printDpi, type LayerKind, type StudioSide } from "@/lib/studio";
+import type { DesignScene } from "@/lib/design";
+import { DESIGN_UNITS, placeImage, printDpi, STUDIO_SIDES, type LayerKind, type StudioSide } from "@/lib/studio";
 
 // Our own fields on every object, kept when the scene is saved and restored (undo, sides).
 FabricObject.customProperties = ["layerId", "layerKind", "layerName"];
@@ -8,7 +9,17 @@ FabricObject.customProperties = ["layerId", "layerKind", "layerName"];
 type Tagged = FabricObject & { layerId?: string; layerKind?: LayerKind; layerName?: string };
 
 export type Layer = { id: string; kind: LayerKind; name: string; text?: string; visible: boolean; lowRes: boolean };
-export type EditorState = { side: StudioSide; layers: Layer[]; selectedId: string | null; canUndo: boolean; canRedo: boolean };
+export type EditorState = {
+  side: StudioSide;
+  layers: Layer[];
+  selectedId: string | null;
+  canUndo: boolean;
+  canRedo: boolean;
+  /** No layers on either side. */
+  empty: boolean;
+  /** Goes up on every change to the design, so the Studio knows when it needs saving again. */
+  revision: number;
+}
 
 const HISTORY_LIMIT = 30;
 /** Below this the print starts to look soft; the customer gets a hint. */
@@ -52,6 +63,8 @@ export class StudioEditor {
   private sides: Record<StudioSide, SideState>;
   private restoring = false;
   private counter = 0;
+  private revision = 0;
+  private disposed = false;
 
   constructor(
     el: HTMLCanvasElement,
@@ -72,6 +85,7 @@ export class StudioEditor {
   }
 
   dispose() {
+    this.disposed = true;
     void this.canvas.dispose();
   }
 
@@ -103,6 +117,7 @@ export class StudioEditor {
     if (s.past.length > HISTORY_LIMIT) s.past.shift();
     s.current = next;
     s.future = [];
+    this.revision++;
     this.emit();
   }
 
@@ -119,12 +134,31 @@ export class StudioEditor {
         lowRes: o instanceof FabricImage ? printDpi(o.scaleX ?? 1) < MIN_PRINT_DPI : false,
       }))
       .reverse(); // top layer first, like the Figma layers list
-    this.onChange({ side: this.side, layers, selectedId: active?.layerId ?? null, canUndo: s.past.length > 0, canRedo: s.future.length > 0 });
+    const other = this.sides[this.side === "front" ? "back" : "front"].current;
+    this.onChange({
+      side: this.side,
+      layers,
+      selectedId: active?.layerId ?? null,
+      canUndo: s.past.length > 0,
+      canRedo: s.future.length > 0,
+      // A cheap test on the other side's saved scene (it can hold megabytes of inline pictures).
+      empty: layers.length === 0 && other.includes('"objects":[]'),
+      revision: this.revision,
+    });
   }
 
   private async restore(json: string) {
+    // A scene can still be loading when the editor closes (React runs effects twice in development).
+    if (this.disposed) return;
     this.restoring = true;
-    await this.canvas.loadFromJSON(json);
+    try {
+      await this.canvas.loadFromJSON(json);
+    } catch (err) {
+      this.restoring = false;
+      if (this.disposed) return;
+      throw err;
+    }
+    if (this.disposed) return;
     this.canvas.discardActiveObject();
     this.restoring = false;
     this.canvas.requestRenderAll();
@@ -261,6 +295,7 @@ export class StudioEditor {
     if (prev === undefined) return;
     s.future.push(s.current);
     s.current = prev;
+    this.revision++;
     await this.restore(prev);
   }
 
@@ -270,6 +305,7 @@ export class StudioEditor {
     if (next === undefined) return;
     s.past.push(s.current);
     s.current = next;
+    this.revision++;
     await this.restore(next);
   }
 
@@ -278,6 +314,28 @@ export class StudioEditor {
     this.canvas.discardActiveObject();
     this.side = side;
     await this.restore(this.sides[side].current);
+  }
+
+  /** The current revision (see EditorState.revision), read right after saving. */
+  revisionNow() {
+    return this.revision;
+  }
+
+  /** Both sides as saved scenes (pictures still inline), after saving any text being typed. */
+  scene(): Record<StudioSide, string> {
+    this.commit();
+    return { front: this.sides.front.current, back: this.sides.back.current };
+  }
+
+  /** Open a saved design: both sides replaced, history cleared, front shown. */
+  async loadScene(scene: DesignScene) {
+    for (const s of STUDIO_SIDES) {
+      const side = scene.sides[s];
+      this.sides[s] = { current: JSON.stringify({ version: side?.version, objects: side?.objects ?? [] }), past: [], future: [] };
+    }
+    this.side = "front";
+    this.revision++;
+    await this.restore(this.sides.front.current);
   }
 
   /** Remove the selected layer (Delete / Backspace), unless a text is being typed in. */

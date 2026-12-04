@@ -20,7 +20,8 @@ export const OPTION_SIZE: ImageSize = "512";
 export const OPTION_COUNT = 4;
 
 export type Image = { mimeType: string; data: string };
-export type Who = { userId: string | null; visitorId: string; ipHash: string };
+import type { Who } from "@/server/visitor";
+export type { Who };
 
 export type StudioRequest = {
   /** generate: new options from an idea (and optional photo). edit: change one picked image. */
