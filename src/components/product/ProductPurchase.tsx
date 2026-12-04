@@ -24,6 +24,8 @@ export function ProductPurchase({ product }: { product: ProductDetail }) {
   const [size, setSize] = useState<string | null>(null);
   const [qty, setQty] = useState(1);
   const [added, setAdded] = useState(false);
+  const [photoIndex, setPhotoIndex] = useState(0);
+  const photo = product.images[photoIndex] ?? null;
 
   const variant = size ? findVariant(product.variants, size, color) : undefined;
   const stockOf = (s: string) => findVariant(product.variants, s, color)?.stock ?? 0;
@@ -53,10 +55,44 @@ export function ProductPurchase({ product }: { product: ProductDetail }) {
 
   return (
     <div className="grid gap-8 md:grid-cols-2 md:gap-14">
-      <div className="relative aspect-square rounded-3xl border-[3px] border-ink bg-mist shadow-sticker-lg">
-        {product.isNew && <Badge className="absolute start-4 top-4 z-10 text-base">{t("new")}</Badge>}
-        <TeeShape color={colorToken(color)} className="absolute inset-[12%]" />
-        <Image src="/brand/bolt.png" alt="" width={70} height={118} className="absolute left-1/2 top-[36%] w-[16%] -translate-x-1/2" />
+      <div className="flex flex-col gap-3">
+        <div className="relative aspect-square overflow-hidden rounded-3xl border-[3px] border-ink bg-mist shadow-sticker-lg">
+          {product.isNew && <Badge className="absolute start-4 top-4 z-10 text-base">{t("new")}</Badge>}
+          {photo ? (
+            <Image
+              src={photo}
+              alt={t("photoOf", { name: product.name[locale], n: photoIndex + 1, total: product.images.length })}
+              fill
+              priority
+              sizes="(min-width: 768px) 50vw, 100vw"
+              className="object-cover"
+            />
+          ) : (
+            <>
+              <TeeShape color={colorToken(color)} className="absolute inset-[12%]" />
+              <Image src="/brand/bolt.png" alt="" width={70} height={118} className="absolute left-1/2 top-[36%] w-[16%] -translate-x-1/2" />
+            </>
+          )}
+        </div>
+        {product.images.length > 1 && (
+          <div className="flex flex-wrap gap-2">
+            {product.images.map((src, i) => (
+              <button
+                key={src}
+                type="button"
+                onClick={() => setPhotoIndex(i)}
+                aria-pressed={i === photoIndex}
+                aria-label={t("showPhoto", { n: i + 1 })}
+                className={cn(
+                  "relative size-16 overflow-hidden rounded-xl border-[3px] bg-mist",
+                  i === photoIndex ? "border-ink shadow-sticker" : "border-line",
+                )}
+              >
+                <Image src={src} alt="" fill sizes="64px" className="object-cover" />
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       <div className="flex flex-col gap-6">

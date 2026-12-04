@@ -14,12 +14,13 @@ export type AdminProduct = {
   display_color: string;
   is_active: boolean;
   is_customizable: boolean;
+  images: string[];
   created_at: string;
   product_variants: AdminVariant[];
 };
 
 const SELECT =
-  "id, slug, name_en, name_ar, description_en, description_ar, category, base_price, display_color, is_active, is_customizable, created_at, product_variants(id, age_size, color, stock, sku)";
+  "id, slug, name_en, name_ar, description_en, description_ar, category, base_price, display_color, is_active, is_customizable, images, created_at, product_variants(id, age_size, color, stock, sku)";
 
 /** Every product, hidden ones included. Uses the staff member's session, so RLS applies. */
 export async function listAllProducts(): Promise<AdminProduct[]> {

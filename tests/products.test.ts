@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   ageRange,
   categoriesFor,
@@ -58,7 +58,16 @@ describe("products", () => {
       color: "var(--color-brand-yellow)",
       colors: ["white", "pink", "yellow"],
       isNew: true,
+      image: null,
     });
+  });
+
+  it("turns stored photo paths into public URLs, main photo first", () => {
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://x.supabase.co");
+    const withPhotos = { ...row, images: ["p1/a.webp", "p1/b.jpg"] };
+    expect(toCatalogProduct(withPhotos).image).toBe("https://x.supabase.co/storage/v1/object/public/product-images/p1/a.webp");
+    expect(toProductDetail(withPhotos).images).toHaveLength(2);
+    vi.unstubAllEnvs();
   });
 
   it("only marks products from the last 30 days as new", () => {

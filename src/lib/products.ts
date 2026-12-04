@@ -1,3 +1,4 @@
+import { productImageUrl } from "./product-images";
 import type { Piasters } from "./price";
 
 export type Localized = { ar: string; en: string };
@@ -32,6 +33,8 @@ export type CatalogProduct = {
   /** Available colour names, in display order. */
   colors: string[];
   isNew?: boolean;
+  /** Main photo URL, or null to show the tee drawing. */
+  image: string | null;
 };
 
 export type Variant = { id: string; size: string; color: string; stock: number };
@@ -43,6 +46,8 @@ export type ProductDetail = CatalogProduct & {
   isCustomizable: boolean;
   sizes: string[];
   variants: Variant[];
+  /** All photo URLs, main first. */
+  images: string[];
 };
 
 /** Row shape returned by `products` select with nested `product_variants`. */
@@ -57,12 +62,13 @@ export type ProductRow = {
   base_price: number;
   display_color: string;
   is_customizable: boolean;
+  images?: string[] | null;
   created_at: string;
   product_variants: { id: string; age_size: string; color: string; stock: number }[] | null;
 };
 
 export const PRODUCT_SELECT =
-  "id, slug, name_ar, name_en, description_ar, description_en, category, base_price, display_color, is_customizable, created_at, product_variants(id, age_size, color, stock)";
+  "id, slug, name_ar, name_en, description_ar, description_en, category, base_price, display_color, is_customizable, images, created_at, product_variants(id, age_size, color, stock)";
 
 /** Variant colour names (DB) → brand tokens. */
 const colorTokens: Record<string, string> = {
@@ -112,6 +118,10 @@ function uniqueOrdered(values: string[], order: readonly string[]) {
   return [...new Set(values)].sort((a, b) => rank(a) - rank(b));
 }
 
+function photoUrls(row: ProductRow): string[] {
+  return (row.images ?? []).map((p) => productImageUrl(p)).filter((u): u is string => !!u);
+}
+
 export function toCatalogProduct(row: ProductRow, now: Date = new Date()): CatalogProduct {
   const variants = row.product_variants ?? [];
   const ageMs = now.getTime() - new Date(row.created_at).getTime();
@@ -123,6 +133,7 @@ export function toCatalogProduct(row: ProductRow, now: Date = new Date()): Catal
     color: colorToken(row.display_color),
     colors: uniqueOrdered(variants.map((v) => v.color), COLOR_ORDER),
     isNew: ageMs >= 0 && ageMs <= NEW_PRODUCT_DAYS * 24 * 60 * 60 * 1000,
+    image: photoUrls(row)[0] ?? null,
   };
 }
 
@@ -136,6 +147,7 @@ export function toProductDetail(row: ProductRow, now: Date = new Date()): Produc
     isCustomizable: row.is_customizable,
     sizes: uniqueOrdered(variants.map((v) => v.size), AGE_SIZES),
     variants,
+    images: photoUrls(row),
   };
 }
 
