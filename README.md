@@ -56,7 +56,7 @@ Supabase’s built-in email only delivers to members of your Supabase team and o
 
 **Staff** use email + password at `/admin/login`. To add someone:
 1. Supabase → **Authentication → Users → Add user → Create new user**, with their email and a strong password, and tick **Auto Confirm User**.
-2. Supabase → **SQL Editor**, give them a role (`owner`, `fulfilment` or `designer`):
+2. Give them a role (`owner`, `fulfilment` or `designer`): the owner does this in **Admin → Settings → Team → Add a team member** (and can change or remove roles there later). For the very first owner, use Supabase → **SQL Editor**:
 
 ```sql
 update public.profiles set role = 'owner'
