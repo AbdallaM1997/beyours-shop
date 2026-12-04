@@ -104,7 +104,6 @@
     "subtotal": "Subtotal",
     "shippingNote": "Shipping is calculated at checkout by governorate.",
     "checkout": "Checkout",
-    "checkoutSoon": "Checkout is coming soon.",
     "continue": "Continue shopping"
   },
   "sizeGuide": {
@@ -178,7 +177,106 @@
     "title": "My account",
     "signedInAs": "Signed in as",
     "ordersTitle": "My orders",
-    "ordersEmpty": "Your orders will show up here.",
-    "signOut": "Log out"
+    "ordersEmpty": "You haven't ordered yet.",
+    "signOut": "Log out",
+    "orderNumber": "Order #{number}",
+    "viewOrder": "View"
+  },
+  "checkout": {
+    "title": "Checkout",
+    "contact": "Your details",
+    "address": "Delivery address",
+    "payment": "Payment",
+    "summary": "Order summary",
+    "optional": "optional",
+    "chooseZone": "Choose your governorate",
+    "shipping": "Shipping",
+    "pickZone": "Pick a governorate",
+    "total": "Total",
+    "placeOrder": "Place order",
+    "payNow": "Continue to payment",
+    "placing": "Placing your order…",
+    "backToCart": "Back to cart",
+    "fields": {
+      "name": "Full name",
+      "phone": "Mobile number",
+      "email": "Email",
+      "zoneId": "Governorate",
+      "city": "City / area",
+      "street": "Street",
+      "building": "Building",
+      "floor": "Floor",
+      "apartment": "Flat",
+      "landmark": "Landmark",
+      "notes": "Notes for the courier"
+    },
+    "fieldErrors": {
+      "invalid": "Please check this field.",
+      "phone": "Enter an Egyptian mobile number, like 010 1234 5678.",
+      "email": "Enter a valid email.",
+      "emailRequired": "We need your email to send the payment receipt.",
+      "zone": "Choose your governorate."
+    },
+    "methods": {
+      "cod": {
+        "title": "Cash on delivery",
+        "body": "Pay the courier when your order arrives."
+      },
+      "card": {
+        "title": "Card",
+        "body": "Visa, Mastercard or Meeza, paid securely with Paymob."
+      },
+      "wallet": {
+        "title": "Mobile wallet",
+        "body": "Vodafone Cash, Orange, Etisalat or WE Pay, through Paymob."
+      }
+    },
+    "errors": {
+      "checkFields": "Some details need a fix, see the highlighted fields.",
+      "outOfStock": "Sorry, “{name}” doesn't have enough stock left. Lower the quantity in your cart.",
+      "unavailable": "Sorry, “{name}” isn't available any more, so we took it out of your cart.",
+      "paymentUnavailable": "Online payment isn't working right now. Please try again or choose cash on delivery.",
+      "notConfigured": "Checkout isn't set up yet. Please try again later.",
+      "generic": "Something went wrong. Please try again."
+    }
+  },
+  "order": {
+    "title": "Order #{number}",
+    "thanks": "Thank you! We got your order.",
+    "thanksCod": "We'll call you to confirm, then pay the courier on delivery.",
+    "confirming": "We're confirming your payment with Paymob. This page updates by itself.",
+    "paid": "Payment received. We're getting your tees ready.",
+    "failed": "Your payment didn't go through, so the order was cancelled. Your cart is still saved, you can try again.",
+    "tryAgain": "Back to cart",
+    "status": "Status",
+    "payment": "Payment",
+    "items": "Items",
+    "deliverTo": "Deliver to",
+    "subtotal": "Subtotal",
+    "shipping": "Shipping",
+    "total": "Total",
+    "notFound": "We couldn't find that order.",
+    "keepShopping": "Keep shopping",
+    "statuses": {
+      "new": "Received",
+      "design_check": "Design check",
+      "printing": "Printing",
+      "ready": "Ready to ship",
+      "shipped": "On the way",
+      "delivered": "Delivered",
+      "cancelled": "Cancelled",
+      "returned": "Returned"
+    },
+    "paymentStatuses": {
+      "pending": "Awaiting payment",
+      "paid": "Paid",
+      "failed": "Payment failed",
+      "refunded": "Refunded"
+    },
+    "methods": {
+      "cod": "Cash on delivery",
+      "card": "Card",
+      "wallet": "Mobile wallet"
+    }
   }
 }

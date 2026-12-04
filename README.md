@@ -65,6 +65,13 @@ where id = (select id from auth.users where email = 'staff@example.com');
 
 Anyone without a staff role is refused at `/admin`, even with a valid password.
 
+## Checkout and Paymob
+
+- Cash on delivery works as soon as `SUPABASE_SECRET_KEY` is set (orders are written by the server only).
+- Card and wallet need the Paymob test or live keys in `.env.local` (see `.env.example`). A method whose integration ID is missing is hidden at checkout.
+- In the Paymob dashboard, set the transaction processed callback to `https://<your-site>/api/paymob/webhook` and the response callback to `https://<your-site>/api/paymob/return`. Both are verified with `PAYMOB_HMAC_SECRET`. Locally the return route is enough to confirm test payments.
+- Unpaid online orders hold their stock until Paymob reports a failure; staff can't move them to printing until they're paid.
+
 ## Scripts
 
 | Command | What it does |

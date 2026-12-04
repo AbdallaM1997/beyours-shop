@@ -3,7 +3,7 @@
 import { useLocale, useTranslations } from "next-intl";
 import { useSyncExternalStore } from "react";
 import { Link } from "@/i18n/navigation";
-import { Button, ButtonLink } from "@/components/ui/Button";
+import { ButtonLink } from "@/components/ui/Button";
 import { TeeShape } from "@/components/ui/TeeShape";
 import { MAX_QTY_PER_LINE, toPriceLines } from "@/lib/cart";
 import { cartSubtotal, formatPrice } from "@/lib/price";
@@ -69,9 +69,7 @@ export function CartView() {
           <span>{formatPrice(subtotal, locale)}</span>
         </div>
         <p className="text-sm">{t("shippingNote")}</p>
-        {/* Checkout, Paymob and COD arrive in M3. */}
-        <Button disabled className="w-full">{t("checkout")}</Button>
-        <p className="text-center text-sm font-bold">{t("checkoutSoon")}</p>
+        <ButtonLink href="/checkout" className="w-full">{t("checkout")}</ButtonLink>
         <Link href="/shop" className="text-center font-bold underline">{t("continue")}</Link>
       </aside>
     </div>

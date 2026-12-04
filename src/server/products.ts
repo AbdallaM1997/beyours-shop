@@ -73,7 +73,7 @@ export async function getProduct(slug: string): Promise<ProductDetail | null> {
   return data ? toProductDetail(data) : null;
 }
 
-export type ShippingZone = { governorate: { ar: string; en: string }; fee: number; days: string };
+export type ShippingZone = { id: number; governorate: { ar: string; en: string }; fee: number; days: string };
 
 /** Shipping fees per governorate (public table). Empty without Supabase. */
 export async function listShippingZones(): Promise<ShippingZone[]> {
@@ -81,12 +81,12 @@ export async function listShippingZones(): Promise<ShippingZone[]> {
   if (!supabase) return [];
   const { data, error } = await supabase
     .from("shipping_zones")
-    .select("governorate_ar, governorate_en, fee, days")
+    .select("id, governorate_ar, governorate_en, fee, days")
     .order("fee")
     .order("governorate_en");
   if (error) {
     console.error("listShippingZones", error.message);
     return [];
   }
-  return data.map((z) => ({ governorate: { ar: z.governorate_ar, en: z.governorate_en }, fee: z.fee, days: z.days }));
+  return data.map((z) => ({ id: z.id, governorate: { ar: z.governorate_ar, en: z.governorate_en }, fee: z.fee, days: z.days }));
 }
