@@ -22,6 +22,8 @@ export type OrderItemView = {
   color: string;
   name: { en: string; ar: string };
   slug: string;
+  sku: string;
+  designId: string | null;
 };
 
 export type OrderView = {
@@ -44,7 +46,7 @@ export type OrderView = {
 
 const ORDER_SELECT =
   "id, number, status, payment_method, payment_status, subtotal, shipping_fee, total, customer_name, phone, email, notes, address, created_at, " +
-  "order_items(qty, unit_price, variant:product_variants(age_size, color, product:products(name_en, name_ar, slug)))";
+  "order_items(qty, unit_price, design_id, variant:product_variants(age_size, color, sku, product:products(name_en, name_ar, slug)))";
 
 type OrderRow = {
   id: string;
@@ -61,7 +63,12 @@ type OrderRow = {
   notes: string | null;
   address: OrderAddress;
   created_at: string;
-  order_items: { qty: number; unit_price: number; variant: { age_size: string; color: string; product: { name_en: string; name_ar: string; slug: string } } }[];
+  order_items: {
+    qty: number;
+    unit_price: number;
+    design_id: string | null;
+    variant: { age_size: string; color: string; sku: string; product: { name_en: string; name_ar: string; slug: string } };
+  }[];
 };
 
 function toView(r: OrderRow): OrderView {
@@ -87,6 +94,8 @@ function toView(r: OrderRow): OrderView {
       color: i.variant.color,
       name: { en: i.variant.product.name_en, ar: i.variant.product.name_ar },
       slug: i.variant.product.slug,
+      sku: i.variant.sku,
+      designId: i.design_id,
     })),
   };
 }
@@ -157,4 +166,63 @@ export async function listOrdersForAdmin(status?: OrderStatus): Promise<AdminOrd
     itemCount: o.order_items.reduce((n: number, i: { qty: number }) => n + i.qty, 0),
     hasCustomDesign: o.order_items.some((i: { design_id: string | null }) => !!i.design_id),
   }));
+}
+
+export type OrderEvent = { kind: "placed" | "status" | "payment"; from: string | null; to: string; actor: string | null; at: string };
+
+export type AdminOrderDetail = OrderView & {
+  locale: string;
+  staffNote: string | null;
+  paymobOrderId: string | null;
+  paymobTransactionId: string | null;
+  updatedAt: string;
+  customerId: string | null;
+  hasCustomDesign: boolean;
+  events: OrderEvent[];
+};
+
+/** Everything about one order for the admin page. Staff only (checked by the caller). */
+export async function getOrderForAdmin(id: string): Promise<AdminOrderDetail | null> {
+  if (!UUID.test(id) || !process.env.SUPABASE_SECRET_KEY) return null;
+  const db = createServiceClient();
+  const [{ data: row, error }, { data: extra }, { data: events }] = await Promise.all([
+    db.from("orders").select(ORDER_SELECT).eq("id", id).maybeSingle<OrderRow>(),
+    db
+      .from("orders")
+      .select("locale, staff_note, paymob_order_id, paymob_transaction_id, updated_at, customer_id")
+      .eq("id", id)
+      .maybeSingle(),
+    db.from("order_events").select("kind, from_value, to_value, actor_id, created_at").eq("order_id", id).order("created_at").order("id"),
+  ]);
+  if (error) console.error("getOrderForAdmin", error.message);
+  if (!row || !extra) return null;
+
+  // Show staff by email in the history.
+  const actorIds = [...new Set((events ?? []).map((e) => e.actor_id).filter((a): a is string => !!a))];
+  const emails = new Map<string, string>();
+  await Promise.all(
+    actorIds.map(async (a) => {
+      const { data } = await db.auth.admin.getUserById(a);
+      if (data.user?.email) emails.set(a, data.user.email);
+    }),
+  );
+
+  const view = toView(row);
+  return {
+    ...view,
+    locale: extra.locale,
+    staffNote: extra.staff_note,
+    paymobOrderId: extra.paymob_order_id,
+    paymobTransactionId: extra.paymob_transaction_id,
+    updatedAt: extra.updated_at,
+    customerId: extra.customer_id,
+    hasCustomDesign: view.items.some((i) => !!i.designId),
+    events: (events ?? []).map((e) => ({
+      kind: e.kind,
+      from: e.from_value,
+      to: e.to_value,
+      actor: e.actor_id ? (emails.get(e.actor_id) ?? "staff") : null,
+      at: e.created_at,
+    })),
+  };
 }

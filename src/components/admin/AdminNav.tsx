@@ -15,7 +15,7 @@ const items = [
 /** Admin sidebar links. Items without a page yet are shown greyed out. */
 export function AdminNav() {
   const path = usePathname();
-  const active = (href: string) => (href === "/admin" ? path === "/admin" : path.startsWith(href));
+  const active = (href: string) => (href === "/admin" ? path === "/admin" || path.startsWith("/admin/orders") : path.startsWith(href));
   return (
     <ul className="flex flex-col gap-1.5">
       {items.map((i) => (

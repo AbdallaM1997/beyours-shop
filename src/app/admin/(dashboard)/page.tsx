@@ -52,7 +52,7 @@ export default async function AdminOrders({ searchParams }: Props) {
               {rows.map((o) => (
                 <tr key={o.id} className="border-t-2 border-line align-top">
                   <td className="px-3 py-2.5 font-bold">
-                    <Link href={`/en/order/${o.id}`} target="_blank" className="underline">#{o.number}</Link>
+                    <Link href={`/admin/orders/${o.id}`} className="underline">#{o.number}</Link>
                   </td>
                   <td className="px-3 py-2.5 whitespace-nowrap">{date.format(new Date(o.createdAt))}</td>
                   <td className="px-3 py-2.5">

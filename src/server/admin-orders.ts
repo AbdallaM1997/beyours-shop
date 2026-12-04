@@ -48,17 +48,35 @@ export async function changeOrderStatus(_prev: StatusChangeState, formData: Form
     return { error: reasons[check.reason] };
   }
 
+  // Both functions record the change, and who made it, in the order history.
   if (to === "cancelled") {
     // Restocks and cancels in one database transaction.
-    const { data: cancelled, error } = await db.rpc("cancel_order", { p_order_id: id });
+    const { data: cancelled, error } = await db.rpc("staff_cancel_order", { p_order_id: id, p_actor: staff.id });
     if (error || !cancelled) return { error: "Couldn't cancel this order." };
   } else {
-    // Only apply if nobody changed it meanwhile.
-    const { data: changed, error } = await db.from("orders").update({ status: to }).eq("id", id).eq("status", order.status).select("id");
+    // Only applies if nobody changed it meanwhile.
+    const { data: changed, error } = await db.rpc("set_order_status", { p_order_id: id, p_from: order.status, p_to: to, p_actor: staff.id });
     if (error) return { error: "Couldn't save the change." };
-    if (!changed?.length) return { error: "Someone else just changed this order. Refresh and try again." };
+    if (!changed) return { error: "Someone else just changed this order. Refresh and try again." };
   }
 
-  revalidatePath("/admin");
+  revalidatePath("/admin", "layout");
   return { ok: true };
+}
+
+export type NoteState = { error?: string; saved?: boolean; note?: string };
+
+/** Internal note on an order (never shown to the customer). Any staff role. */
+export async function saveStaffNote(_prev: NoteState, formData: FormData): Promise<NoteState> {
+  const staff = await getStaff();
+  if (!staff) return { error: "Please log in again." };
+  const id = String(formData.get("orderId") ?? "");
+  const note = String(formData.get("note") ?? "").trim();
+  if (!UUID.test(id)) return { error: "Order not found." };
+  if (note.length > 2000) return { error: "Keep the note under 2,000 characters.", note };
+
+  const { data, error } = await createServiceClient().from("orders").update({ staff_note: note || null }).eq("id", id).select("id");
+  if (error || !data?.length) return { error: "Couldn't save the note.", note };
+  revalidatePath(`/admin/orders/${id}`);
+  return { saved: true, note };
 }
