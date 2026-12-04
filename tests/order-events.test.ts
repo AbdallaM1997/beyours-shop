@@ -15,6 +15,8 @@ describe("order history wording", () => {
       by: "staff@example.com",
     });
     expect(describeEvent({ kind: "status", from: "new", to: "cancelled", actor: null }, "card").by).toBe("system");
+    expect(describeEvent({ kind: "design", from: "design_check", to: "approved", actor: "d@example.com" }, "cod")).toEqual({ text: "Custom design approved", by: "d@example.com" });
+    expect(describeEvent({ kind: "design", from: "design_check", to: "rejected", actor: "d@example.com" }, "cod").text).toBe("Custom design needs changes");
   });
 
   it("builds WhatsApp links from stored numbers", () => {

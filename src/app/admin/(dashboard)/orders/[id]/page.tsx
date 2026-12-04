@@ -22,6 +22,8 @@ const EMAIL_LABELS: Record<string, string> = {
   refunded: "Refund",
 };
 
+const DESIGN_LABELS = { draft: "not ordered", design_check: "to check", approved: "approved", rejected: "needs changes" } as const;
+
 type Props = { params: Promise<{ id: string }> };
 
 export default async function AdminOrderPage({ params }: Props) {
@@ -40,6 +42,7 @@ export default async function AdminOrderPage({ params }: Props) {
     paymentMethod: order.paymentMethod,
     paymentStatus: order.paymentStatus,
     hasCustomDesign: order.hasCustomDesign,
+    designsApproved: order.designsApproved,
   });
   const card = "flex flex-col gap-2 rounded-2xl border-2 border-line bg-paper p-5";
 
@@ -79,6 +82,11 @@ export default async function AdminOrderPage({ params }: Props) {
                     <td className="py-2 font-bold">
                       {i.name.en}
                       {i.designId && <span className="ms-2 rounded bg-brand-pink px-1.5 text-xs text-paper">Custom</span>}
+                      {i.designId && (
+                        <Link href={`/admin/designs/${i.designId}`} className="block text-xs font-bold underline">
+                          Design: {DESIGN_LABELS[i.designStatus ?? "draft"]}
+                        </Link>
+                      )}
                     </td>
                     <td className="py-2">
                       {i.size} yrs · {i.color}
@@ -130,6 +138,11 @@ export default async function AdminOrderPage({ params }: Props) {
               <p className="text-sm text-muted">Cancelling refunds {total} through Paymob{owner ? "" : " (owner only)"}.</p>
             )}
             {options.length === 0 && <p className="text-sm text-muted">This order is finished.</p>}
+            {order.status === "design_check" && !order.designsApproved && (
+              <p className="text-sm font-bold text-brand-pink">
+                Printing unlocks once every custom design is approved in <Link href="/admin/designs" className="underline">Custom designs</Link>.
+              </p>
+            )}
             {order.paymentMethod !== "cod" && order.paymentStatus === "pending" && order.status !== "cancelled" && (
               <p className="text-sm font-bold text-brand-pink">Waiting for Paymob. It can&apos;t go to printing until it&apos;s paid.</p>
             )}

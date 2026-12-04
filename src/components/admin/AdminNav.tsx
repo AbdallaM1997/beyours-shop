@@ -7,7 +7,7 @@ import { cn } from "@/lib/cn";
 const items = [
   { label: "Orders", href: "/admin" },
   { label: "Products", href: "/admin/products" },
-  { label: "Custom designs" },
+  { label: "Custom designs", href: "/admin/designs" },
   { label: "Customers" },
   { label: "Settings", href: "/admin/settings" },
 ];

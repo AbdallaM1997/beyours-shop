@@ -72,7 +72,7 @@ export default async function AdminOrders({ searchParams }: Props) {
                   <td className="px-3 py-2.5">
                     <OrderStatusForm
                       orderId={o.id}
-                      options={nextStatuses({ status: o.status, paymentMethod: o.paymentMethod, paymentStatus: o.paymentStatus, hasCustomDesign: o.hasCustomDesign })}
+                      options={nextStatuses({ status: o.status, paymentMethod: o.paymentMethod, paymentStatus: o.paymentStatus, hasCustomDesign: o.hasCustomDesign, designsApproved: o.designsApproved })}
                       cancelWarning={
                         o.paymentMethod !== "cod" && o.paymentStatus === "paid"
                           ? `Cancel order #${o.number} and refund ${formatPrice(o.total, "en")} to the customer through Paymob? This can't be undone.`

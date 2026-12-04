@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { cancelNeedsRefund, canRefund, canTransition, nextStatuses, restocksOnCancel, type OrderForStatus } from "@/lib/order-status";
 
-const cod: OrderForStatus = { status: "new", paymentMethod: "cod", paymentStatus: "pending", hasCustomDesign: false };
+const cod: OrderForStatus = { status: "new", paymentMethod: "cod", paymentStatus: "pending", hasCustomDesign: false, designsApproved: true };
 
 describe("order status", () => {
   it("follows the happy path for a ready-made COD order", () => {
@@ -22,6 +22,8 @@ describe("order status", () => {
     expect(canTransition(custom, "printing")).toEqual({ ok: false, reason: "needsDesignCheck" });
     expect(canTransition(custom, "design_check").ok).toBe(true);
     expect(canTransition({ ...custom, status: "design_check" }, "printing").ok).toBe(true);
+    expect(canTransition({ ...custom, status: "design_check", designsApproved: false }, "printing")).toEqual({ ok: false, reason: "designsNotApproved" });
+    expect(nextStatuses({ ...custom, status: "design_check", designsApproved: false })).toEqual(["cancelled"]);
     expect(canTransition(cod, "design_check")).toEqual({ ok: false, reason: "notCustom" });
   });
 

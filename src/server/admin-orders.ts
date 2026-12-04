@@ -1,11 +1,13 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { allApproved } from "@/lib/design-review";
 import { emailForStatus } from "@/lib/order-email";
 import { cancelNeedsRefund, canRefund, canTransition, ORDER_STATUSES, type OrderStatus } from "@/lib/order-status";
 import { formatPrice } from "@/lib/price";
 import { createServiceClient } from "@/lib/supabase/server";
 import { notifyOrder } from "./order-notifications";
+import { designStatuses } from "./orders";
 import { PaymobRefundError, refundPaymobPayment } from "./paymob";
 import { getStaff } from "./session";
 
@@ -54,7 +56,7 @@ export async function changeOrderStatus(_prev: StatusChangeState, formData: Form
   const db = createServiceClient();
   const { data: order } = await db
     .from("orders")
-    .select("id, status, total, payment_method, payment_status, paymob_transaction_id, order_items(design_id)")
+    .select("id, status, total, payment_method, payment_status, paymob_transaction_id, order_items(design_id, design:designs(status))")
     .eq("id", id)
     .maybeSingle();
   if (!order) return { error: "Order not found." };
@@ -68,6 +70,7 @@ export async function changeOrderStatus(_prev: StatusChangeState, formData: Form
       paymentMethod: order.payment_method,
       paymentStatus: order.payment_status,
       hasCustomDesign: order.order_items.some((i: { design_id: string | null }) => !!i.design_id),
+      designsApproved: allApproved(designStatuses(order.order_items)),
     },
     to,
   );
@@ -77,6 +80,7 @@ export async function changeOrderStatus(_prev: StatusChangeState, formData: Form
       unpaid: "This online order isn't paid yet.",
       needsDesignCheck: "Custom designs need a design check before printing.",
       notCustom: "Only orders with a custom design go to design check.",
+      designsNotApproved: "Approve every custom design on this order first (Custom designs).",
     };
     return { error: reasons[check.reason] };
   }

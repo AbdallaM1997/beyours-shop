@@ -2,7 +2,7 @@
 
 export const statusLabel = (s: string) => (s.charAt(0).toUpperCase() + s.slice(1)).replace(/_/g, " ");
 
-export type OrderEventLike = { kind: "placed" | "status" | "payment"; from: string | null; to: string; actor: string | null };
+export type OrderEventLike = { kind: "placed" | "status" | "payment" | "design"; from: string | null; to: string; actor: string | null };
 
 export function describeEvent(e: OrderEventLike, paymentMethod: string): { text: string; by: string } {
   if (e.kind === "placed") {
@@ -11,6 +11,10 @@ export function describeEvent(e: OrderEventLike, paymentMethod: string): { text:
   }
   const change = `${e.from ? statusLabel(e.from) + " → " : ""}${statusLabel(e.to)}`;
   if (e.kind === "payment") return { text: `Payment: ${change}`, by: e.actor ?? "Paymob" };
+  if (e.kind === "design") {
+    const what = e.to === "approved" ? "approved" : e.to === "rejected" ? "needs changes" : "back in design check";
+    return { text: `Custom design ${what}`, by: e.actor ?? "staff" };
+  }
   return { text: `Status: ${change}`, by: e.actor ?? "system" };
 }
 

@@ -94,6 +94,11 @@ export default async function OrderPage({ params }: Props) {
                   {sizeLabel(i.size)[locale]} · {tp(`colors.${i.color}` as "colors.white")}
                 </span>
                 {i.designId && <span className="block text-sm text-muted">{t("withDesign", { print: formatPrice(i.customPrint, locale) })}</span>}
+                {i.designStatus && i.designStatus !== "draft" && order.status !== "cancelled" && (
+                  <span className={`block text-sm font-bold ${i.designStatus === "approved" ? "text-brand-blue" : "text-ink"}`}>
+                    {t(`designStatus.${i.designStatus}`)}
+                  </span>
+                )}
               </span>
               <span className="shrink-0 font-bold">{formatPrice((i.unitPrice + i.customPrint) * i.qty, locale)}</span>
             </li>

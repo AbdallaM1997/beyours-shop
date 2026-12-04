@@ -1,7 +1,7 @@
 import { Canvas, FabricImage, FabricObject, IText } from "fabric";
 import { removeLightBackground } from "@/lib/remove-background";
 import type { DesignScene } from "@/lib/design";
-import { DESIGN_UNITS, placeImage, printDpi, STUDIO_SIDES, type LayerKind, type StudioSide } from "@/lib/studio";
+import { DESIGN_UNITS, MIN_PRINT_DPI, placeImage, printDpi, STUDIO_SIDES, type LayerKind, type StudioSide } from "@/lib/studio";
 
 // Our own fields on every object, kept when the scene is saved and restored (undo, sides).
 FabricObject.customProperties = ["layerId", "layerKind", "layerName"];
@@ -24,8 +24,6 @@ export type EditorState = {
 }
 
 const HISTORY_LIMIT = 30;
-/** Below this the print starts to look soft; the customer gets a hint. */
-const MIN_PRINT_DPI = 120;
 
 type SideState = { current: string; past: string[]; future: string[] };
 
