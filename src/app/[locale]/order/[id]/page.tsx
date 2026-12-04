@@ -45,8 +45,11 @@ export default async function OrderPage({ params }: Props) {
   const a = order.address;
   const addressLine = [a.street, a.building, a.floor, a.apartment, a.city, a.governorate[locale]].filter(Boolean).join(locale === "ar" ? "، " : ", ");
 
+  const refunded = online && order.paymentStatus === "refunded";
   const banner = failed
     ? { cls: "bg-paper", text: t("failed") }
+    : refunded
+      ? { cls: "bg-mist", text: t("refunded") }
     : waiting
       ? { cls: "bg-brand-yellow", text: t("confirming") }
       : online

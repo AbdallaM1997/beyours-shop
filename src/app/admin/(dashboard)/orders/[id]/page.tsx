@@ -1,11 +1,13 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { OrderStatusForm } from "@/components/admin/OrderStatusForm";
+import { RefundButton } from "@/components/admin/RefundButton";
 import { StaffNoteForm } from "@/components/admin/StaffNoteForm";
 import { describeEvent, statusLabel, whatsappLink } from "@/lib/order-events";
-import { nextStatuses } from "@/lib/order-status";
+import { cancelNeedsRefund, canRefund, nextStatuses } from "@/lib/order-status";
 import { formatPrice } from "@/lib/price";
 import { getOrderForAdmin } from "@/server/orders";
+import { getStaff } from "@/server/session";
 
 export const dynamic = "force-dynamic";
 
@@ -15,8 +17,12 @@ type Props = { params: Promise<{ id: string }> };
 
 export default async function AdminOrderPage({ params }: Props) {
   const { id } = await params;
-  const order = await getOrderForAdmin(id);
+  const [order, staff] = await Promise.all([getOrderForAdmin(id), getStaff()]);
   if (!order) notFound();
+  const owner = staff?.role === "owner";
+  const total = formatPrice(order.total, "en");
+  const refundable = canRefund(order);
+  const refundOnCancel = cancelNeedsRefund(order);
 
   const a = order.address;
   const wa = whatsappLink(order.phone);
@@ -103,7 +109,14 @@ export default async function AdminOrderPage({ params }: Props) {
         <aside className="flex flex-col gap-4">
           <section className={card}>
             <h2 className="font-display text-xl font-bold">Next step</h2>
-            <OrderStatusForm orderId={order.id} options={options} />
+            <OrderStatusForm
+              orderId={order.id}
+              options={options}
+              cancelWarning={refundOnCancel ? `Cancel order #${order.number} and refund ${total} to the customer through Paymob? This can't be undone.` : undefined}
+            />
+            {refundOnCancel && options.includes("cancelled") && (
+              <p className="text-sm text-muted">Cancelling refunds {total} through Paymob{owner ? "" : " (owner only)"}.</p>
+            )}
             {options.length === 0 && <p className="text-sm text-muted">This order is finished.</p>}
             {order.paymentMethod !== "cod" && order.paymentStatus === "pending" && order.status !== "cancelled" && (
               <p className="text-sm font-bold text-brand-pink">Waiting for Paymob. It can&apos;t go to printing until it&apos;s paid.</p>
@@ -142,6 +155,14 @@ export default async function AdminOrderPage({ params }: Props) {
               <h2 className="font-display text-xl font-bold">Paymob</h2>
               <p>Order ID: <span className="font-mono">{order.paymobOrderId ?? "—"}</span></p>
               <p>Transaction ID: <span className="font-mono">{order.paymobTransactionId ?? "—"}</span></p>
+              {order.paymobRefundId && <p>Refund ID: <span className="font-mono">{order.paymobRefundId}</span></p>}
+              {order.paymentStatus === "refunded" && <p className="font-bold text-brand-blue">Refunded {total}.</p>}
+              {refundable && owner && (
+                <div className="mt-2 flex flex-col gap-1 border-t-2 border-line pt-3">
+                  <p className="text-muted">For returns or goodwill refunds. To cancel the order, use Next step instead.</p>
+                  <RefundButton orderId={order.id} amount={total} />
+                </div>
+              )}
             </section>
           )}
         </aside>

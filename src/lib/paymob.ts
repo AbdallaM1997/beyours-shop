@@ -51,6 +51,10 @@ export type PaymobResult = {
   currency: string;
   success: boolean;
   pending: boolean;
+  /** A refund / void / capture transaction that points at an earlier payment. */
+  isChild: boolean;
+  /** The original payment, re-sent by Paymob after it was refunded or voided. */
+  refunded: boolean;
 };
 
 const bool = (v: unknown) => v === true || v === "true";
@@ -64,6 +68,8 @@ export function resultFromTransaction(obj: Record<string, unknown>): PaymobResul
     currency: String(obj.currency ?? ""),
     success: bool(obj.success),
     pending: bool(obj.pending),
+    isChild: bool(obj.has_parent_transaction) || bool(obj.is_refund) || bool(obj.is_void),
+    refunded: bool(obj.is_refunded) || bool(obj.is_voided),
   };
 }
 
@@ -76,6 +82,8 @@ export function resultFromQuery(params: URLSearchParams): PaymobResult {
     currency: params.get("currency") ?? "",
     success: bool(params.get("success")),
     pending: bool(params.get("pending")),
+    isChild: bool(params.get("has_parent_transaction")) || bool(params.get("is_refund")) || bool(params.get("is_void")),
+    refunded: bool(params.get("is_refunded")) || bool(params.get("is_voided")),
   };
 }
 
@@ -85,9 +93,15 @@ export type OrderPaymentState = { total: number; paymentStatus: "pending" | "pai
  * What to do with a verified result. Idempotent: repeats of the same callback change nothing,
  * and a late failure never overrides a payment that already succeeded.
  */
-export function paymentOutcome(order: OrderPaymentState, r: PaymobResult): "markPaid" | "markFailed" | "ignore" | "amountMismatch" {
-  if (r.pending) return "ignore";
+export function paymentOutcome(
+  order: OrderPaymentState,
+  r: PaymobResult,
+): "markPaid" | "markFailed" | "markRefunded" | "ignore" | "amountMismatch" {
+  // Refund / void transactions themselves (possibly partial) never change the order directly.
+  if (r.pending || r.isChild) return "ignore";
   if (r.currency !== "EGP" || r.amountCents !== order.total) return "amountMismatch";
+  // The original payment re-sent after a refund: a backup for when our own update didn't land.
+  if (r.refunded) return r.success && order.paymentStatus === "paid" ? "markRefunded" : "ignore";
   if (order.paymentStatus !== "pending") return "ignore";
   return r.success ? "markPaid" : "markFailed";
 }

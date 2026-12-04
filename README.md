@@ -71,6 +71,7 @@ Anyone without a staff role is refused at `/admin`, even with a valid password.
 - Card and wallet need the Paymob test or live keys in `.env.local` (see `.env.example`). A method whose integration ID is missing is hidden at checkout.
 - In the Paymob dashboard, set the transaction processed callback to `https://<your-site>/api/paymob/webhook` and the response callback to `https://<your-site>/api/paymob/return`. Both are verified with `PAYMOB_HMAC_SECRET`. Locally the return route is enough to confirm test payments.
 - Unpaid online orders hold their stock until Paymob reports a failure; staff can't move them to printing until they're paid.
+- Refunds (owner only): cancelling a paid card or wallet order refunds the full amount through Paymob first; if Paymob refuses, the order isn't changed. For returns, use the "Refund" button on the admin order page. Partial refunds are done in the Paymob dashboard.
 
 ## Scripts
 

@@ -73,3 +73,25 @@ describe("payment outcome", () => {
     expect(splitName("Mona")).toEqual({ first: "Mona", last: "Mona" });
   });
 });
+
+describe("refund callbacks", () => {
+  const paid = resultFromTransaction(tx);
+  it("marks a paid order refunded when Paymob re-sends the refunded payment", () => {
+    const refundedParent = resultFromTransaction({ ...tx, is_refunded: true });
+    expect(refundedParent.refunded).toBe(true);
+    expect(paymentOutcome({ total: 144000, paymentStatus: "paid" }, refundedParent)).toBe("markRefunded");
+    expect(paymentOutcome({ total: 144000, paymentStatus: "refunded" }, refundedParent)).toBe("ignore");
+    const voidedParent = resultFromTransaction({ ...tx, is_voided: true });
+    expect(paymentOutcome({ total: 144000, paymentStatus: "paid" }, voidedParent)).toBe("markRefunded");
+  });
+  it("ignores the refund transaction itself, even a partial one", () => {
+    const refundTx = resultFromTransaction({ ...tx, id: 999, amount_cents: 5000, is_refund: true, has_parent_transaction: true });
+    expect(refundTx.isChild).toBe(true);
+    expect(paymentOutcome({ total: 144000, paymentStatus: "paid" }, refundTx)).toBe("ignore");
+    expect(paymentOutcome({ total: 144000, paymentStatus: "pending" }, refundTx)).toBe("ignore");
+  });
+  it("still treats a normal payment as before", () => {
+    expect(paid.isChild).toBe(false);
+    expect(paymentOutcome({ total: 144000, paymentStatus: "pending" }, paid)).toBe("markPaid");
+  });
+});

@@ -46,3 +46,15 @@ export function nextStatuses(order: OrderForStatus): OrderStatus[] {
 export function restocksOnCancel(status: OrderStatus) {
   return ["new", "design_check", "printing", "ready"].includes(status);
 }
+
+export type OrderForRefund = { paymentMethod: "cod" | "card" | "wallet"; paymentStatus: PaymentStatus; paymobTransactionId: string | null };
+
+/** Online payments that went through can be refunded through Paymob, once. */
+export function canRefund(order: OrderForRefund): boolean {
+  return order.paymentMethod !== "cod" && order.paymentStatus === "paid" && !!order.paymobTransactionId;
+}
+
+/** Cancelling a paid online order must refund it first. */
+export function cancelNeedsRefund(order: Pick<OrderForRefund, "paymentMethod" | "paymentStatus">): boolean {
+  return order.paymentMethod !== "cod" && order.paymentStatus === "paid";
+}

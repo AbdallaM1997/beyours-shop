@@ -175,6 +175,7 @@ export type AdminOrderDetail = OrderView & {
   staffNote: string | null;
   paymobOrderId: string | null;
   paymobTransactionId: string | null;
+  paymobRefundId: string | null;
   updatedAt: string;
   customerId: string | null;
   hasCustomDesign: boolean;
@@ -189,7 +190,7 @@ export async function getOrderForAdmin(id: string): Promise<AdminOrderDetail | n
     db.from("orders").select(ORDER_SELECT).eq("id", id).maybeSingle<OrderRow>(),
     db
       .from("orders")
-      .select("locale, staff_note, paymob_order_id, paymob_transaction_id, updated_at, customer_id")
+      .select("locale, staff_note, paymob_order_id, paymob_transaction_id, paymob_refund_id, updated_at, customer_id")
       .eq("id", id)
       .maybeSingle(),
     db.from("order_events").select("kind, from_value, to_value, actor_id, created_at").eq("order_id", id).order("created_at").order("id"),
@@ -214,6 +215,7 @@ export async function getOrderForAdmin(id: string): Promise<AdminOrderDetail | n
     staffNote: extra.staff_note,
     paymobOrderId: extra.paymob_order_id,
     paymobTransactionId: extra.paymob_transaction_id,
+    paymobRefundId: extra.paymob_refund_id,
     updatedAt: extra.updated_at,
     customerId: extra.customer_id,
     hasCustomDesign: view.items.some((i) => !!i.designId),
