@@ -163,7 +163,6 @@ export function TeePanel(p: Props) {
         </section>
       )}
 
-      <p className="rounded-2xl bg-mist p-3 text-sm text-muted">{t("nextUpdate")}</p>
     </div>
   );
 }

@@ -3,16 +3,32 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 import { StudioLoader } from "@/components/studio/StudioLoader";
 import { aiConfigured } from "@/server/ai/client";
 import { DAILY_LIMIT } from "@/server/ai/guard";
+import { getDesignForEditing } from "@/server/designs";
+import { getUser } from "@/server/session";
 
-export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }): Promise<Metadata> {
+type Props = { params: Promise<{ locale: string }>; searchParams: Promise<{ design?: string | string[] }> };
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { locale } = await params;
   const t = await getTranslations({ locale, namespace: "studio" });
   return { title: `${t("title")} · BeYours` };
 }
 
-export default async function StudioPage({ params }: { params: Promise<{ locale: string }> }) {
-  const { locale } = await params;
+export default async function StudioPage({ params, searchParams }: Props) {
+  const [{ locale }, { design }] = await Promise.all([params, searchParams]);
   setRequestLocale(locale);
+  const designId = typeof design === "string" ? design : null;
+  const [user, initial] = await Promise.all([getUser(), designId ? getDesignForEditing(designId) : null]);
   const aiAvailable = aiConfigured() && !!process.env.SUPABASE_SECRET_KEY;
-  return <StudioLoader aiAvailable={aiAvailable} limit={DAILY_LIMIT} />;
+  return (
+    <StudioLoader
+      // A new editor for each design opened from a link.
+      key={designId ?? "new"}
+      aiAvailable={aiAvailable}
+      limit={DAILY_LIMIT}
+      signedIn={!!user}
+      initial={initial}
+      loadFailed={!!designId && !initial}
+    />
+  );
 }

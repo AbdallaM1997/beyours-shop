@@ -167,6 +167,29 @@
       "layerPhoto": "Photo",
       "lowRes": "May print blurry this big",
       "nextUpdate": "Adding custom tees to the cart comes in the next update."
+    },
+    "save": {
+      "title": "Save your design",
+      "button": "Save design",
+      "drawing": "Making the print file…",
+      "uploading": "Uploading…",
+      "checking": "Checking the files…",
+      "saved": "Saved!",
+      "savedHint": "Open it again from this link for the next 30 days.",
+      "savedAccount": "You'll also find it in My account.",
+      "copyLink": "Copy link",
+      "copied": "Copied",
+      "previewAlt": "Your saved design on the tee",
+      "empty": "Add something to the tee first.",
+      "lowRes": "Some layers may print blurry. You can still save.",
+      "opened": "Your saved design is open. Saving again keeps both versions.",
+      "loadFailed": "We couldn't open that design. Saved designs are kept for 30 days.",
+      "errors": {
+        "rate_limited": "You've saved a lot of designs today. Try again tomorrow.",
+        "upload": "The upload didn't finish. Check your connection and try again.",
+        "unavailable": "Saving isn't available right now. Please try again later.",
+        "error": "We couldn't save your design. Please try again."
+      }
     }
   },
   "footer": {
@@ -276,7 +299,11 @@
     "ordersEmpty": "You haven't ordered yet.",
     "signOut": "Log out",
     "orderNumber": "Order #{number}",
-    "viewOrder": "View"
+    "viewOrder": "View",
+    "designsTitle": "My designs",
+    "designsEmpty": "Designs you save in the Studio show up here for 30 days.",
+    "openDesign": "Open in the Studio",
+    "designAlt": "Saved design, {date}"
   },
   "checkout": {
     "title": "Checkout",

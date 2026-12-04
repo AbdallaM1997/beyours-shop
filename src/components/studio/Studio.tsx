@@ -6,29 +6,48 @@ import { formatNumber } from "@/lib/price";
 import { colorToken, type TeeColor } from "@/lib/products";
 import { STICKERS } from "@/lib/studio";
 import type { StudioStyle } from "@/server/ai/guard";
+import type { EditableDesign } from "@/server/designs";
 import type { EditorState, StudioEditor } from "./editor";
 import { IdeaPanel, type IdeaTab, type Option } from "./IdeaPanel";
 import { checkPhoto, readPhoto, toApiImage } from "./photo";
+import { saveDesign, type SaveStep } from "./save";
+import { SaveBox, type Saved } from "./SaveBox";
 import { StudioStage } from "./StudioStage";
 import { TeePanel } from "./TeePanel";
 
 type AiReply = { images?: { mimeType: string; data: string }[]; remaining?: number; reason?: string };
 
-const EMPTY: EditorState = { side: "front", layers: [], selectedId: null, canUndo: false, canRedo: false };
+const EMPTY: EditorState = { side: "front", layers: [], selectedId: null, canUndo: false, canRedo: false, empty: true, revision: 0 };
 
-export function Studio({ aiAvailable, limit }: { aiAvailable: boolean; limit: number }) {
+type Props = {
+  aiAvailable: boolean;
+  limit: number;
+  signedIn: boolean;
+  /** A saved design to reopen (/studio?design=<id>). */
+  initial: EditableDesign | null;
+  /** ?design= was given but the design can't be opened (expired, someone else's). */
+  loadFailed: boolean;
+};
+
+type SavedMark = Saved & { revision: number; color: TeeColor; size: string };
+
+export function Studio({ aiAvailable, limit, signedIn, initial, loadFailed }: Props) {
   const t = useTranslations("studio");
   const locale = useLocale();
   const editor = useRef<StudioEditor | null>(null);
   const [state, setState] = useState<EditorState>(EMPTY);
-  const [color, setColor] = useState<TeeColor>("blue");
-  const [size, setSize] = useState("6-7");
+  const [color, setColor] = useState<TeeColor>(initial?.color ?? "blue");
+  const [size, setSize] = useState(initial?.size ?? "6-7");
   const [remaining, setRemaining] = useState<number | null>(null);
   const [busy, setBusy] = useState<"generate" | "change" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [options, setOptions] = useState<Option[]>([]);
   const [optionKind, setOptionKind] = useState<"ai" | "cartoon">("ai");
   const [photo, setPhoto] = useState<string | null>(null);
+  const [saveStep, setSaveStep] = useState<SaveStep | null>(null);
+  const [saved, setSaved] = useState<SavedMark | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(loadFailed ? t("save.loadFailed") : null);
+  const [opened, setOpened] = useState(false);
 
   useEffect(() => {
     if (!aiAvailable) return;
@@ -38,9 +57,43 @@ export function Studio({ aiAvailable, limit }: { aiAvailable: boolean; limit: nu
       .catch(() => setRemaining(null));
   }, [aiAvailable]);
 
-  const onReady = useCallback((ed: StudioEditor) => {
-    editor.current = ed;
-  }, []);
+  const onReady = useCallback(
+    (ed: StudioEditor) => {
+      editor.current = ed;
+      if (initial) void ed.loadScene(initial.scene).then(() => setOpened(true));
+    },
+    // The editor is created once; the design to open is fixed for this page.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
+
+  // Free the local preview picture when it's replaced or the Studio closes.
+  useEffect(() => () => void (saved && URL.revokeObjectURL(saved.previewUrl)), [saved]);
+
+  const dirty = !saved || saved.revision !== state.revision || saved.color !== color || saved.size !== size;
+
+  async function onSave() {
+    const ed = editor.current;
+    if (!ed) return;
+    setSaveError(null);
+    try {
+      const res = await saveDesign(ed, { color, colorValue: colorToken(color), size }, setSaveStep);
+      if (!res.ok) {
+        setSaveError(t.has(`save.errors.${res.reason}`) ? t(`save.errors.${res.reason}` as "save.errors.error") : t("save.errors.error"));
+        return;
+      }
+      const link = `${window.location.origin}/${locale}/studio?design=${res.id}`;
+      // Reloading the page now reopens this design.
+      window.history.replaceState(null, "", `?design=${res.id}`);
+      setOpened(false);
+      setSaved({ id: res.id, previewUrl: URL.createObjectURL(res.preview), link, revision: ed.revisionNow(), color, size });
+    } catch (err) {
+      console.error("save failed", err);
+      setSaveError(t("save.errors.error"));
+    } finally {
+      setSaveStep(null);
+    }
+  }
 
   const selected = state.layers.find((l) => l.id === state.selectedId);
 
@@ -146,6 +199,20 @@ export function Studio({ aiAvailable, limit }: { aiAvailable: boolean; limit: nu
           onText={(text, done) => editor.current?.setText(text, done)}
           onTextColor={(c) => editor.current?.setTextColor(c)}
         />
+        <div className="mt-5 flex flex-col gap-3">
+          {opened && dirty && <p className="rounded-2xl bg-mist p-3 text-sm">{t("save.opened")}</p>}
+          <SaveBox
+            empty={state.empty}
+            lowRes={state.layers.some((l) => l.lowRes)}
+            dirty={dirty}
+            step={saveStep}
+            saved={saved}
+            error={saveError}
+            signedIn={signedIn}
+            onSave={onSave}
+          />
+          <p className="rounded-2xl bg-mist p-3 text-sm text-muted">{t("tee.nextUpdate")}</p>
+        </div>
       </section>
     </div>
   );
