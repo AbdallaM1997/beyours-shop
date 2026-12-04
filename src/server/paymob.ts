@@ -41,8 +41,9 @@ export async function createPaymobCheckout(input: IntentionInput): Promise<{ url
 
   const items = input.lines.map((l) => ({
     name: `${l.nameEn} ${l.size} ${l.color}`.slice(0, 50),
-    amount: l.unitPrice,
-    description: `BeYours tee, ages ${l.size}, ${l.color}`,
+    // Custom tees: the blank plus the print, so the items add up to the order total.
+    amount: l.unitPrice + l.customPrint,
+    description: l.designId ? `BeYours custom tee, ages ${l.size}, ${l.color}` : `BeYours tee, ages ${l.size}, ${l.color}`,
     quantity: l.qty,
   }));
   if (input.shippingFee > 0) items.push({ name: "Shipping", amount: input.shippingFee, description: "Delivery", quantity: 1 });

@@ -165,8 +165,7 @@
       "layerText": "Text “{text}”",
       "layerSticker": "Sticker · {name}",
       "layerPhoto": "Photo",
-      "lowRes": "May print blurry this big",
-      "nextUpdate": "Adding custom tees to the cart comes in the next update."
+      "lowRes": "May print blurry this big"
     },
     "save": {
       "title": "Save your design",
@@ -184,6 +183,11 @@
       "lowRes": "Some layers may print blurry. You can still save.",
       "opened": "Your saved design is open. Saving again keeps both versions.",
       "loadFailed": "We couldn't open that design. Saved designs are kept for 30 days.",
+      "addToCart": "Add to cart · {price}",
+      "added": "Added to your cart",
+      "viewCart": "View cart",
+      "soldOut": "This colour and size is out of stock for custom tees. Try another one.",
+      "notOnSale": "Custom tees go on sale soon. Save your design now and order it when they do.",
       "errors": {
         "rate_limited": "You've saved a lot of designs today. Try again tomorrow.",
         "upload": "The upload didn't finish. Check your connection and try again.",
@@ -223,7 +227,8 @@
     "subtotal": "Subtotal",
     "shippingNote": "Shipping is calculated at checkout by governorate.",
     "checkout": "Checkout",
-    "continue": "Continue shopping"
+    "continue": "Continue shopping",
+    "withDesign": "With your design (print {print} each)"
   },
   "sizeGuide": {
     "title": "Size guide",
@@ -401,7 +406,8 @@
       "card": "Card",
       "wallet": "Mobile wallet"
     },
-    "refunded": "Your payment was refunded. It can take a few days to show on your card or wallet."
+    "refunded": "Your payment was refunded. It can take a few days to show on your card or wallet.",
+    "withDesign": "With your design (print {print} each)"
   },
   "email": {
     "greeting": "Hi {name},",

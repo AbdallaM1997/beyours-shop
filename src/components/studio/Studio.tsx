@@ -2,22 +2,25 @@
 
 import { useLocale, useTranslations } from "next-intl";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { cart } from "@/components/cart/cart-store";
+import { customPrintPrice } from "@/lib/custom-tee";
 import { formatNumber } from "@/lib/price";
 import { colorToken, type TeeColor } from "@/lib/products";
 import { STICKERS } from "@/lib/studio";
 import type { StudioStyle } from "@/server/ai/guard";
+import type { CustomTeeOffer } from "@/server/custom-tee";
 import type { EditableDesign } from "@/server/designs";
 import type { EditorState, StudioEditor } from "./editor";
 import { IdeaPanel, type IdeaTab, type Option } from "./IdeaPanel";
 import { checkPhoto, readPhoto, toApiImage } from "./photo";
 import { saveDesign, type SaveStep } from "./save";
-import { SaveBox, type Saved } from "./SaveBox";
+import { SaveBox, type OrderOffer, type Saved } from "./SaveBox";
 import { StudioStage } from "./StudioStage";
 import { TeePanel } from "./TeePanel";
 
 type AiReply = { images?: { mimeType: string; data: string }[]; remaining?: number; reason?: string };
 
-const EMPTY: EditorState = { side: "front", layers: [], selectedId: null, canUndo: false, canRedo: false, empty: true, revision: 0 };
+const EMPTY: EditorState = { side: "front", layers: [], selectedId: null, canUndo: false, canRedo: false, empty: true, printSides: 0, revision: 0 };
 
 type Props = {
   aiAvailable: boolean;
@@ -27,11 +30,23 @@ type Props = {
   initial: EditableDesign | null;
   /** ?design= was given but the design can't be opened (expired, someone else's). */
   loadFailed: boolean;
+  /** Price and stock of custom tees; null without Supabase. */
+  offer: CustomTeeOffer | null;
 };
 
-type SavedMark = Saved & { revision: number; color: TeeColor; size: string };
+/** The preview as a data URL too: the cart keeps it in localStorage. */
+type SavedMark = Saved & { revision: number; color: TeeColor; size: string; previewData: string };
 
-export function Studio({ aiAvailable, limit, signedIn, initial, loadFailed }: Props) {
+function toDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
+}
+
+export function Studio({ aiAvailable, limit, signedIn, initial, loadFailed, offer }: Props) {
   const t = useTranslations("studio");
   const locale = useLocale();
   const editor = useRef<StudioEditor | null>(null);
@@ -48,6 +63,7 @@ export function Studio({ aiAvailable, limit, signedIn, initial, loadFailed }: Pr
   const [saved, setSaved] = useState<SavedMark | null>(null);
   const [saveError, setSaveError] = useState<string | null>(loadFailed ? t("save.loadFailed") : null);
   const [opened, setOpened] = useState(false);
+  const [addedId, setAddedId] = useState<string | null>(null);
 
   useEffect(() => {
     if (!aiAvailable) return;
@@ -60,7 +76,19 @@ export function Studio({ aiAvailable, limit, signedIn, initial, loadFailed }: Pr
   const onReady = useCallback(
     (ed: StudioEditor) => {
       editor.current = ed;
-      if (initial) void ed.loadScene(initial.scene).then(() => setOpened(true));
+      if (!initial) return;
+      void ed.loadScene(initial.scene).then(async () => {
+        setOpened(true);
+        // An unchanged reopened design is already saved: Add to cart uses it as it is.
+        if (!initial.previewUrl) return;
+        try {
+          const previewData = await toDataUrl(await (await fetch(initial.previewUrl)).blob());
+          const link = `${window.location.origin}/${locale}/studio?design=${initial.id}`;
+          setSaved({ id: initial.id, previewUrl: initial.previewUrl, previewData, link, revision: ed.revisionNow(), color: initial.color, size: initial.size });
+        } catch {
+          // Without the preview the next Add to cart simply saves a copy.
+        }
+      });
     },
     // The editor is created once; the design to open is fixed for this page.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -68,31 +96,73 @@ export function Studio({ aiAvailable, limit, signedIn, initial, loadFailed }: Pr
   );
 
   // Free the local preview picture when it's replaced or the Studio closes.
-  useEffect(() => () => void (saved && URL.revokeObjectURL(saved.previewUrl)), [saved]);
+  useEffect(() => () => void (saved?.previewUrl.startsWith("blob:") && URL.revokeObjectURL(saved.previewUrl)), [saved]);
 
   const dirty = !saved || saved.revision !== state.revision || saved.color !== color || saved.size !== size;
 
-  async function onSave() {
+  async function onSave(): Promise<SavedMark | null> {
     const ed = editor.current;
-    if (!ed) return;
+    if (!ed) return null;
     setSaveError(null);
     try {
       const res = await saveDesign(ed, { color, colorValue: colorToken(color), size }, setSaveStep);
       if (!res.ok) {
         setSaveError(t.has(`save.errors.${res.reason}`) ? t(`save.errors.${res.reason}` as "save.errors.error") : t("save.errors.error"));
-        return;
+        return null;
       }
       const link = `${window.location.origin}/${locale}/studio?design=${res.id}`;
       // Reloading the page now reopens this design.
       window.history.replaceState(null, "", `?design=${res.id}`);
       setOpened(false);
-      setSaved({ id: res.id, previewUrl: URL.createObjectURL(res.preview), link, revision: ed.revisionNow(), color, size });
+      const mark = {
+        id: res.id,
+        previewUrl: URL.createObjectURL(res.preview),
+        previewData: await toDataUrl(res.preview),
+        link,
+        revision: ed.revisionNow(),
+        color,
+        size,
+      };
+      setSaved(mark);
+      return mark;
     } catch (err) {
       console.error("save failed", err);
       setSaveError(t("save.errors.error"));
+      return null;
     } finally {
       setSaveStep(null);
     }
+  }
+
+  // Custom tee for the chosen colour and size: the blank's stock and the price for the printed sides.
+  const variant = offer?.variants.find((v) => v.color === color && v.size === size);
+  const print = offer ? customPrintPrice(Math.max(1, state.printSides), offer) : null;
+  const order: OrderOffer = {
+    onSale: !!offer?.onSale && print !== null,
+    price: offer && print !== null ? offer.blankPrice + print : null,
+    soldOut: !variant || variant.stock < 1,
+    added: !dirty && !!saved && addedId === saved.id,
+  };
+
+  async function onAddToCart() {
+    if (!offer || !variant || variant.stock < 1 || print === null) return;
+    // Save first if the design changed: the cart line points at a saved design.
+    const mark = !dirty && saved ? saved : await onSave();
+    if (!mark) return;
+    cart.add({
+      variantId: variant.id,
+      slug: "custom-tee",
+      name: offer.name,
+      size,
+      color,
+      unitPrice: offer.blankPrice,
+      customPrint: print,
+      qty: 1,
+      maxQty: variant.stock,
+      designId: mark.id,
+      preview: mark.previewData,
+    });
+    setAddedId(mark.id);
   }
 
   const selected = state.layers.find((l) => l.id === state.selectedId);
@@ -209,9 +279,10 @@ export function Studio({ aiAvailable, limit, signedIn, initial, loadFailed }: Pr
             saved={saved}
             error={saveError}
             signedIn={signedIn}
-            onSave={onSave}
+            onSave={() => void onSave()}
+            order={order}
+            onAddToCart={() => void onAddToCart()}
           />
-          <p className="rounded-2xl bg-mist p-3 text-sm text-muted">{t("tee.nextUpdate")}</p>
         </div>
       </section>
     </div>

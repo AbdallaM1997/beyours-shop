@@ -1,11 +1,26 @@
 "use server";
 
-import { checkoutSchema, fieldErrors, priceOrder, type CheckoutInput, type PricingVariant } from "@/lib/checkout";
+import { checkoutSchema, fieldErrors, priceOrder, type CheckoutInput, type OrderDesign, type PricingVariant } from "@/lib/checkout";
 import { createServiceClient } from "@/lib/supabase/server";
 import { createPaymobCheckout, paymobConfig } from "./paymob";
 import { notifyOrder } from "./order-notifications";
 import { getUser } from "./session";
 import { siteUrl } from "./site-url";
+import { currentVisitorId } from "./visitor";
+
+/**
+ * The saved designs in the cart that belong to this customer (or this browser, for guests),
+ * with their colour, size and number of printed sides. Others' designs are left out.
+ */
+async function loadOrderDesigns(db: ReturnType<typeof createServiceClient>, ids: string[], userId: string | null): Promise<Map<string, OrderDesign>> {
+  if (ids.length === 0) return new Map();
+  const visitorId = await currentVisitorId();
+  const { data } = await db.from("designs").select("id, owner_id, visitor_id, saved_at, color, size, print_paths").in("id", ids);
+  const mine = (data ?? []).filter(
+    (d) => d.saved_at && d.color && d.size && ((userId && d.owner_id === userId) || (visitorId && d.visitor_id === visitorId)),
+  );
+  return new Map(mine.map((d) => [d.id, { color: d.color, size: d.size, sides: Object.keys(d.print_paths ?? {}).length }]));
+}
 
 export type PlaceOrderResult =
   | { ok: true; orderId: string; redirectUrl?: string }
@@ -30,14 +45,16 @@ export async function placeOrder(input: CheckoutInput): Promise<PlaceOrderResult
   if (d.paymentMethod !== "cod" && !paymobConfig(d.paymentMethod)) return { ok: false, error: "paymentUnavailable" };
 
   const db = createServiceClient();
-  const [{ data: zone }, { data: variants, error: variantsError }, user] = await Promise.all([
+  const designIds = [...new Set(d.items.flatMap((i) => (i.designId ? [i.designId] : [])))];
+  const [{ data: zone }, { data: variants, error: variantsError }, user, { data: settings }] = await Promise.all([
     db.from("shipping_zones").select("id, fee, governorate_en, governorate_ar").eq("id", d.zoneId).maybeSingle(),
     db
       .from("product_variants")
-      .select("id, stock, age_size, color, product:products(name_en, name_ar, base_price, is_active)")
+      .select("id, stock, age_size, color, product:products(name_en, name_ar, base_price, is_active, is_blank)")
       .in("id", d.items.map((i) => i.variantId))
       .returns<PricingVariant[]>(),
     getUser(),
+    db.from("shop_settings").select("custom_print_price, custom_second_side_price").eq("id", 1).maybeSingle(),
   ]);
   if (!zone) return { ok: false, error: "invalid", fields: { zoneId: "invalid" } };
   if (variantsError) {
@@ -45,7 +62,11 @@ export async function placeOrder(input: CheckoutInput): Promise<PlaceOrderResult
     return { ok: false, error: "generic" };
   }
 
-  const priced = priceOrder(d.items, variants ?? [], zone.fee);
+  const designs = await loadOrderDesigns(db, designIds, user?.id ?? null);
+  const priced = priceOrder(d.items, variants ?? [], zone.fee, {
+    designs,
+    prices: { printPrice: settings?.custom_print_price ?? null, secondSidePrice: settings?.custom_second_side_price ?? 0 },
+  });
   if (!priced.ok) return { ok: false, error: priced.error, variantId: priced.variantId };
 
   const address = {
@@ -74,7 +95,13 @@ export async function placeOrder(input: CheckoutInput): Promise<PlaceOrderResult
         notes: d.notes ?? "",
         locale: d.locale,
       },
-      p_items: priced.lines.map((l) => ({ variant_id: l.variantId, qty: l.qty, unit_price: l.unitPrice })),
+      p_items: priced.lines.map((l) => ({
+        variant_id: l.variantId,
+        qty: l.qty,
+        unit_price: l.unitPrice,
+        custom_print_price: l.customPrint,
+        design_id: l.designId ?? "",
+      })),
     })
     .single<{ id: string; number: number }>();
 

@@ -9,7 +9,7 @@ const items = [
   { label: "Products", href: "/admin/products" },
   { label: "Custom designs" },
   { label: "Customers" },
-  { label: "Settings" },
+  { label: "Settings", href: "/admin/settings" },
 ];
 
 /** Admin sidebar links. Items without a page yet are shown greyed out. */
