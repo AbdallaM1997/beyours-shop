@@ -29,6 +29,7 @@ export type OrderItemView = {
 export type OrderView = {
   id: string;
   number: number;
+  locale: string;
   status: OrderStatus;
   paymentMethod: PaymentMethod;
   paymentStatus: PaymentStatus;
@@ -45,12 +46,13 @@ export type OrderView = {
 };
 
 const ORDER_SELECT =
-  "id, number, status, payment_method, payment_status, subtotal, shipping_fee, total, customer_name, phone, email, notes, address, created_at, " +
+  "id, number, locale, status, payment_method, payment_status, subtotal, shipping_fee, total, customer_name, phone, email, notes, address, created_at, " +
   "order_items(qty, unit_price, design_id, variant:product_variants(age_size, color, sku, product:products(name_en, name_ar, slug)))";
 
 type OrderRow = {
   id: string;
   number: number;
+  locale: string;
   status: OrderStatus;
   payment_method: PaymentMethod;
   payment_status: PaymentStatus;
@@ -75,6 +77,7 @@ function toView(r: OrderRow): OrderView {
   return {
     id: r.id,
     number: r.number,
+    locale: r.locale,
     status: r.status,
     paymentMethod: r.payment_method,
     paymentStatus: r.payment_status,
@@ -171,7 +174,6 @@ export async function listOrdersForAdmin(status?: OrderStatus): Promise<AdminOrd
 export type OrderEvent = { kind: "placed" | "status" | "payment"; from: string | null; to: string; actor: string | null; at: string };
 
 export type AdminOrderDetail = OrderView & {
-  locale: string;
   staffNote: string | null;
   paymobOrderId: string | null;
   paymobTransactionId: string | null;
@@ -180,20 +182,23 @@ export type AdminOrderDetail = OrderView & {
   customerId: string | null;
   hasCustomDesign: boolean;
   events: OrderEvent[];
+  /** Customer emails Resend accepted, oldest first. */
+  emails: { kind: string; at: string }[];
 };
 
 /** Everything about one order for the admin page. Staff only (checked by the caller). */
 export async function getOrderForAdmin(id: string): Promise<AdminOrderDetail | null> {
   if (!UUID.test(id) || !process.env.SUPABASE_SECRET_KEY) return null;
   const db = createServiceClient();
-  const [{ data: row, error }, { data: extra }, { data: events }] = await Promise.all([
+  const [{ data: row, error }, { data: extra }, { data: events }, { data: sentEmails }] = await Promise.all([
     db.from("orders").select(ORDER_SELECT).eq("id", id).maybeSingle<OrderRow>(),
     db
       .from("orders")
-      .select("locale, staff_note, paymob_order_id, paymob_transaction_id, paymob_refund_id, updated_at, customer_id")
+      .select("staff_note, paymob_order_id, paymob_transaction_id, paymob_refund_id, updated_at, customer_id")
       .eq("id", id)
       .maybeSingle(),
     db.from("order_events").select("kind, from_value, to_value, actor_id, created_at").eq("order_id", id).order("created_at").order("id"),
+    db.from("order_notifications").select("kind, created_at").eq("order_id", id).eq("channel", "email").not("provider_id", "is", null).order("created_at"),
   ]);
   if (error) console.error("getOrderForAdmin", error.message);
   if (!row || !extra) return null;
@@ -211,7 +216,6 @@ export async function getOrderForAdmin(id: string): Promise<AdminOrderDetail | n
   const view = toView(row);
   return {
     ...view,
-    locale: extra.locale,
     staffNote: extra.staff_note,
     paymobOrderId: extra.paymob_order_id,
     paymobTransactionId: extra.paymob_transaction_id,
@@ -226,5 +230,6 @@ export async function getOrderForAdmin(id: string): Promise<AdminOrderDetail | n
       actor: e.actor_id ? (emails.get(e.actor_id) ?? "staff") : null,
       at: e.created_at,
     })),
+    emails: (sentEmails ?? []).map((e) => ({ kind: e.kind, at: e.created_at })),
   };
 }

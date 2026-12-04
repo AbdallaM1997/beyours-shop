@@ -1,9 +1,11 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { emailForStatus } from "@/lib/order-email";
 import { cancelNeedsRefund, canRefund, canTransition, ORDER_STATUSES, type OrderStatus } from "@/lib/order-status";
 import { formatPrice } from "@/lib/price";
 import { createServiceClient } from "@/lib/supabase/server";
+import { notifyOrder } from "./order-notifications";
 import { PaymobRefundError, refundPaymobPayment } from "./paymob";
 import { getStaff } from "./session";
 
@@ -97,6 +99,9 @@ export async function changeOrderStatus(_prev: StatusChangeState, formData: Form
     if (!changed) return { error: "Someone else just changed this order. Refresh and try again." };
   }
 
+  // Shipped, delivered and cancelled orders get an email (when the customer gave an address).
+  const email = emailForStatus(to);
+  if (email) await notifyOrder(id, email);
   revalidatePath("/admin", "layout");
   return { ok: true };
 }
@@ -137,6 +142,7 @@ export async function refundOrderPayment(_prev: RefundState, formData: FormData)
 
   const error = await refundOrder(db, order, staff.id);
   if (error) return { error };
+  await notifyOrder(id, "refunded");
   revalidatePath("/admin", "layout");
   return { ok: true };
 }

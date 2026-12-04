@@ -281,5 +281,36 @@
       "wallet": "Mobile wallet"
     },
     "refunded": "Your payment was refunded. It can take a few days to show on your card or wallet."
+  },
+  "email": {
+    "greeting": "Hi {name},",
+    "viewOrder": "View your order",
+    "total": "Total",
+    "item": "{name} · {size} · {color} × {qty}",
+    "footer": "BeYours · Be Different. Made in Egypt for kids 2–14.",
+    "placed": {
+      "subject": "We got your order #{number}",
+      "body": "Thank you for shopping with BeYours! Here's what you ordered.",
+      "cod": "We'll call you to confirm, then you pay the courier on delivery.",
+      "paid": "Your payment went through."
+    },
+    "shipped": {
+      "subject": "Order #{number} is on the way",
+      "body": "Your tees have left our workshop. The courier will call you before delivery.",
+      "cod": "Please have {total} ready for the courier."
+    },
+    "delivered": {
+      "subject": "Order #{number} was delivered",
+      "body": "We hope your kids love their new tees! If anything isn't right, get in touch with us."
+    },
+    "cancelled": {
+      "subject": "Order #{number} was cancelled",
+      "body": "Your order was cancelled. If you didn't expect this, get in touch with us.",
+      "refund": "We refunded {total}. It can take a few days to show on your card or wallet."
+    },
+    "refunded": {
+      "subject": "Refund for order #{number}",
+      "body": "We refunded {total} for your order. It can take a few days to show on your card or wallet."
+    }
   }
 }

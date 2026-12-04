@@ -1,25 +1,17 @@
 "use server";
 
-import { headers } from "next/headers";
 import { checkoutSchema, fieldErrors, priceOrder, type CheckoutInput, type PricingVariant } from "@/lib/checkout";
 import { createServiceClient } from "@/lib/supabase/server";
 import { createPaymobCheckout, paymobConfig } from "./paymob";
+import { notifyOrder } from "./order-notifications";
 import { getUser } from "./session";
+import { siteUrl } from "./site-url";
 
 export type PlaceOrderResult =
   | { ok: true; orderId: string; redirectUrl?: string }
   | { ok: false; error: "invalid"; fields: Record<string, string> }
   | { ok: false; error: "unavailable" | "outOfStock"; variantId: string }
   | { ok: false; error: "paymentUnavailable" | "notConfigured" | "generic" };
-
-/** Public base URL for Paymob callbacks: NEXT_PUBLIC_SITE_URL in production, else this request's origin. */
-async function baseUrl() {
-  if (process.env.NEXT_PUBLIC_SITE_URL) return process.env.NEXT_PUBLIC_SITE_URL.replace(/\/$/, "");
-  const h = await headers();
-  const host = h.get("x-forwarded-host") ?? h.get("host") ?? "localhost:3000";
-  const proto = h.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https");
-  return `${proto}://${host}`;
-}
 
 /**
  * Place an order from the checkout form. Everything the browser sends is re-validated, prices and
@@ -93,7 +85,10 @@ export async function placeOrder(input: CheckoutInput): Promise<PlaceOrderResult
     return { ok: false, error: "generic" };
   }
 
-  if (d.paymentMethod === "cod") return { ok: true, orderId: placed.id };
+  if (d.paymentMethod === "cod") {
+    await notifyOrder(placed.id, "placed");
+    return { ok: true, orderId: placed.id };
+  }
 
   try {
     const { url, paymobOrderId } = await createPaymobCheckout({
@@ -105,7 +100,7 @@ export async function placeOrder(input: CheckoutInput): Promise<PlaceOrderResult
       lines: priced.lines,
       customer: { name: d.name, email: d.email!, phone: d.phone },
       address: { ...address, governorate: zone.governorate_en },
-      baseUrl: await baseUrl(),
+      baseUrl: await siteUrl(),
     });
     await db.from("orders").update({ paymob_order_id: paymobOrderId }).eq("id", placed.id);
     return { ok: true, orderId: placed.id, redirectUrl: url };
