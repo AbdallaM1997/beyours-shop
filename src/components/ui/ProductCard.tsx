@@ -12,16 +12,24 @@ export function ProductCard(props: {
   /** Swatch colours (CSS values) for the available colours. */
   swatches?: string[];
   badge?: string;
+  /** Product photo; without one the card shows the coloured tee drawing. */
+  image?: string | null;
 }) {
   return (
     <Link
       href={props.href}
       className="flex flex-col gap-2 rounded-[22px] border-[3px] border-ink bg-paper p-3.5 shadow-sticker-lg transition-transform hover:-translate-y-1"
     >
-      <div className="relative aspect-[272/250] rounded-2xl bg-mist">
-        {props.badge && <Badge className="absolute start-3 top-3">{props.badge}</Badge>}
-        <TeeShape color={props.color} className="absolute inset-x-[17%] top-[10%] h-[80%] w-[66%]" />
-        <Image src="/brand/bolt.png" alt="" width={34} height={57} className="absolute left-1/2 top-[38%] -translate-x-1/2" />
+      <div className="relative aspect-[272/250] overflow-hidden rounded-2xl bg-mist">
+        {props.image ? (
+          <Image src={props.image} alt={props.name} fill sizes="(min-width: 1024px) 300px, (min-width: 640px) 45vw, 90vw" className="object-cover" />
+        ) : (
+          <>
+            <TeeShape color={props.color} className="absolute inset-x-[17%] top-[10%] h-[80%] w-[66%]" />
+            <Image src="/brand/bolt.png" alt="" width={34} height={57} className="absolute left-1/2 top-[38%] -translate-x-1/2" />
+          </>
+        )}
+        {props.badge && <Badge className="absolute start-3 top-3 z-10">{props.badge}</Badge>}
       </div>
       <h3 className="font-display text-xl font-semibold">{props.name}</h3>
       <p className="text-sm text-muted">{props.details}</p>

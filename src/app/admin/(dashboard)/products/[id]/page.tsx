@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ProductForm } from "@/components/admin/ProductForm";
+import { ProductPhotos } from "@/components/admin/ProductPhotos";
 import { StockGrid } from "@/components/admin/StockGrid";
 import { getProductForAdmin } from "@/server/admin-catalog";
 import { getStaff } from "@/server/session";
@@ -27,6 +28,7 @@ export default async function EditProduct({ params, searchParams }: Props) {
           Product created. Set the stock numbers, then tick “Show in the shop” when it&apos;s ready.
         </p>
       )}
+      <ProductPhotos productId={product.id} name={product.name_en} initial={product.images} canEdit={owner} />
       <StockGrid productId={product.id} variants={product.product_variants} canEdit={owner || staff?.role === "fulfilment"} canAddColor={owner} />
       <ProductForm product={product} canEdit={owner} />
     </div>

@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { missingVariants, parseStockForm, productSchema } from "@/lib/admin-products";
+import { isProductImagePath, isReorderOf, MAX_PRODUCT_IMAGES, PRODUCT_IMAGES_BUCKET } from "@/lib/product-images";
 import { fieldErrors } from "@/lib/checkout";
 import { TEE_COLORS } from "@/lib/products";
 import { createClient } from "@/lib/supabase/server";
@@ -104,4 +105,58 @@ export async function addColor(_prev: StockFormState, formData: FormData): Promi
   }
   revalidatePath(`/admin/products/${productId}`);
   return { saved: rows.length };
+}
+
+export type PhotosResult = { ok: true; images: string[] } | { ok: false; error: string };
+
+/** Load a product's photo list for an owner-only photo change. */
+async function photosFor(productId: string) {
+  if (!(await requireRole(["owner"]))) return { error: "Only the owner can change photos." } as const;
+  if (!uuid.safeParse(productId).success) return { error: "Product not found." } as const;
+  const supabase = await createClient();
+  const { data } = await supabase.from("products").select("images").eq("id", productId).maybeSingle();
+  if (!data) return { error: "Product not found." } as const;
+  return { supabase, images: data.images as string[] } as const;
+}
+
+async function savePhotos(supabase: Awaited<ReturnType<typeof createClient>>, productId: string, images: string[]): Promise<PhotosResult> {
+  const { error } = await supabase.from("products").update({ images }).eq("id", productId);
+  if (error) return { ok: false, error: "Couldn't save the photos." };
+  refreshStorefront();
+  return { ok: true, images };
+}
+
+/** Attach photos the browser just uploaded to Storage. Checks each one is really in this product's folder. */
+export async function addProductImages(productId: string, paths: string[]): Promise<PhotosResult> {
+  const p = await photosFor(productId);
+  if ("error" in p) return { ok: false, error: p.error! };
+  if (!paths.length || !paths.every((x) => isProductImagePath(productId, x))) return { ok: false, error: "Upload failed. Try again." };
+  if (p.images.length + paths.length > MAX_PRODUCT_IMAGES) return { ok: false, error: `A product can have up to ${MAX_PRODUCT_IMAGES} photos.` };
+
+  const { data: stored } = await p.supabase.storage.from(PRODUCT_IMAGES_BUCKET).list(productId, { limit: 100 });
+  const names = new Set((stored ?? []).map((o) => `${productId}/${o.name}`));
+  if (!paths.every((x) => names.has(x))) return { ok: false, error: "Upload failed. Try again." };
+
+  return savePhotos(p.supabase, productId, [...p.images, ...paths.filter((x) => !p.images.includes(x))]);
+}
+
+/** Remove a photo from the product and delete the file. */
+export async function removeProductImage(productId: string, path: string): Promise<PhotosResult> {
+  const p = await photosFor(productId);
+  if ("error" in p) return { ok: false, error: p.error! };
+  if (!p.images.includes(path)) return { ok: false, error: "That photo is already gone. Refresh the page." };
+  const result = await savePhotos(p.supabase, productId, p.images.filter((x) => x !== path));
+  if (result.ok) {
+    const { error } = await p.supabase.storage.from(PRODUCT_IMAGES_BUCKET).remove([path]);
+    if (error) console.error("removeProductImage: storage", error.message);
+  }
+  return result;
+}
+
+/** Change the photo order (the first photo is the one shown on shop cards). */
+export async function reorderProductImages(productId: string, paths: string[]): Promise<PhotosResult> {
+  const p = await photosFor(productId);
+  if ("error" in p) return { ok: false, error: p.error! };
+  if (!isReorderOf(p.images, paths)) return { ok: false, error: "The photos changed meanwhile. Refresh the page." };
+  return savePhotos(p.supabase, productId, paths);
 }

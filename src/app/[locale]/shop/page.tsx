@@ -73,6 +73,7 @@ export default async function ShopPage({ params, searchParams }: Props) {
               details={p.details[locale]}
               price={formatPrice(p.price, locale)}
               color={p.color}
+              image={p.image}
               swatches={p.colors.map(colorToken)}
               badge={p.isNew ? tp("new") : undefined}
             />

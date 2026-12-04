@@ -1,7 +1,9 @@
+import Image from "next/image";
 import Link from "next/link";
 import { TeeShape } from "@/components/ui/TeeShape";
 import { colorToken } from "@/lib/products";
 import { formatPrice } from "@/lib/price";
+import { productImageUrl } from "@/lib/product-images";
 import { listAllProducts } from "@/server/admin-catalog";
 import { getStaff } from "@/server/session";
 
@@ -34,8 +36,12 @@ export default async function AdminProducts() {
             return (
               <li key={p.id}>
                 <Link href={`/admin/products/${p.id}`} className="flex flex-wrap items-center gap-4 rounded-2xl border-2 border-line bg-paper p-4 hover:border-ink">
-                  <span className="relative size-14 shrink-0 rounded-xl bg-mist">
-                    <TeeShape color={colorToken(p.display_color)} className="absolute inset-[12%]" />
+                  <span className="relative size-14 shrink-0 overflow-hidden rounded-xl bg-mist">
+                    {p.images[0] && productImageUrl(p.images[0]) ? (
+                      <Image src={productImageUrl(p.images[0])!} alt="" fill sizes="56px" className="object-cover" />
+                    ) : (
+                      <TeeShape color={colorToken(p.display_color)} className="absolute inset-[12%]" />
+                    )}
                   </span>
                   <span className="flex min-w-0 flex-1 flex-col">
                     <b className="font-display text-lg">{p.name_en}</b>
