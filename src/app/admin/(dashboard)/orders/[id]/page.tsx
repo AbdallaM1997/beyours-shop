@@ -48,7 +48,7 @@ export default async function AdminOrderPage({ params }: Props) {
 
   return (
     <div className="flex max-w-5xl flex-col gap-6">
-      <Link href="/admin" className="font-bold underline">← Orders</Link>
+      <Link href="/admin/orders" className="font-bold underline">← Orders</Link>
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="font-display text-4xl font-bold">Order #{order.number}</h1>
