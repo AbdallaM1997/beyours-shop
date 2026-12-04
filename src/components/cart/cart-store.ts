@@ -55,4 +55,5 @@ export const cart = {
   add: (item: CartItem) => write(addItem(read(), item)),
   setQty: (variantId: string, qty: number) => write(setQty(read(), variantId, qty)),
   remove: (variantId: string) => write(removeItem(read(), variantId)),
+  clear: () => write([]),
 };
