@@ -35,6 +35,16 @@ export function buildPrompt(userPrompt: string, style: StudioStyle = "sticker"):
   return `${BRAND_STYLE_PROMPT} Style: ${STYLE_HINTS[style]}. Idea: ${userPrompt}`;
 }
 
+/** "Cartoon my photo": turn the attached photo into a print in the chosen style. */
+export function buildPhotoPrompt(userPrompt: string, style: StudioStyle = "cartoon"): string {
+  return `${BRAND_STYLE_PROMPT} Style: ${STYLE_HINTS[style]}. Turn the person or pet in the attached photo into this style, keeping their look recognisable. ${userPrompt}`;
+}
+
+/** "Change it": edit the attached print and keep everything else the same. */
+export function buildEditPrompt(instruction: string): string {
+  return `Edit the attached kids' t-shirt print: ${instruction}. Keep the same subject, bold sticker style, thick black outline, flat bright colors and plain white background. No text unless asked, no logos.`;
+}
+
 export type StudioStyle = "sticker" | "cartoon" | "pixel" | "watercolor";
 
 const STYLE_HINTS: Record<StudioStyle, string> = {
@@ -44,7 +54,11 @@ const STYLE_HINTS: Record<StudioStyle, string> = {
   watercolor: "soft watercolor with a clean outline",
 };
 
-/** Simple fixed-window limit: N generations per key per day. Backed by the generations table in production. */
-export function isOverDailyLimit(usedToday: number, limit = 10): boolean {
+/** Free Studio requests per customer (signed-in user or browser) in 24 hours. */
+export const DAILY_LIMIT = 10;
+/** Per IP address, so clearing cookies doesn't reset the limit (families share one connection). */
+export const DAILY_IP_LIMIT = 30;
+
+export function isOverDailyLimit(usedToday: number, limit = DAILY_LIMIT): boolean {
   return usedToday >= limit;
 }
