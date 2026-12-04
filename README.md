@@ -42,6 +42,29 @@ supabase db push --remote --dry-run --include-seed   # see what would change
 supabase db push --remote --include-seed              # migrations + sample data (first time)
 ```
 
+## Accounts and staff
+
+**Customers** log in without a password (`/ar/login`): an email link, or an SMS code once phone login is on. Guest checkout needs no account.
+
+In the Supabase dashboard → **Authentication → URL Configuration**:
+- **Site URL**: your live site (for now `http://localhost:3000`)
+- **Redirect URLs**: add `http://localhost:3000/**` and, later, your Vercel and live domains (`https://your-domain/**`)
+
+Supabase’s built-in email only delivers to members of your Supabase team and only a few per hour. Before real customers use email login, add your own SMTP under **Authentication → Emails → SMTP Settings**.
+
+**Phone (SMS) login** needs an SMS provider (paid, e.g. Twilio) under **Authentication → Sign In / Providers → Phone**. Then set `NEXT_PUBLIC_PHONE_LOGIN_ENABLED=true`.
+
+**Staff** use email + password at `/admin/login`. To add someone:
+1. Supabase → **Authentication → Users → Add user → Create new user**, with their email and a strong password, and tick **Auto Confirm User**.
+2. Supabase → **SQL Editor**, give them a role (`owner`, `fulfilment` or `designer`):
+
+```sql
+update public.profiles set role = 'owner'
+where id = (select id from auth.users where email = 'staff@example.com');
+```
+
+Anyone without a staff role is refused at `/admin`, even with a valid password.
+
 ## Scripts
 
 | Command | What it does |
