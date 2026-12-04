@@ -44,7 +44,10 @@ export default async function AdminProducts() {
                     )}
                   </span>
                   <span className="flex min-w-0 flex-1 flex-col">
-                    <b className="font-display text-lg">{p.name_en}</b>
+                    <b className="font-display text-lg">
+                      {p.name_en}
+                      {p.is_blank && <span className="ms-2 rounded bg-brand-pink px-1.5 align-middle font-sans text-xs text-paper">Studio blank · never listed</span>}
+                    </b>
                     <span className="text-sm text-muted">
                       {p.category} · {formatPrice(p.base_price, "en")} · /{p.slug}
                     </span>

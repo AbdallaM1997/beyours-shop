@@ -17,6 +17,8 @@ export type EditorState = {
   canRedo: boolean;
   /** No layers on either side. */
   empty: boolean;
+  /** Sides with at least one visible layer (0–2): what gets printed and priced. */
+  printSides: number;
   /** Goes up on every change to the design, so the Studio knows when it needs saving again. */
   revision: number;
 }
@@ -143,6 +145,7 @@ export class StudioEditor {
       canRedo: s.future.length > 0,
       // A cheap test on the other side's saved scene (it can hold megabytes of inline pictures).
       empty: layers.length === 0 && other.includes('"objects":[]'),
+      printSides: (layers.some((l) => l.visible) ? 1 : 0) + (other.includes('"visible":true') ? 1 : 0),
       revision: this.revision,
     });
   }

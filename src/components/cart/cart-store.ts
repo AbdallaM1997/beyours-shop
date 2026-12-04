@@ -53,7 +53,8 @@ export function useCart(): CartItem[] {
 
 export const cart = {
   add: (item: CartItem) => write(addItem(read(), item)),
-  setQty: (variantId: string, qty: number) => write(setQty(read(), variantId, qty)),
-  remove: (variantId: string) => write(removeItem(read(), variantId)),
+  /** `key` is lineKey(item): the design id for custom tees, else the variant id. */
+  setQty: (key: string, qty: number) => write(setQty(read(), key, qty)),
+  remove: (key: string) => write(removeItem(read(), key)),
   clear: () => write([]),
 };

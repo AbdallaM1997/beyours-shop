@@ -5,7 +5,7 @@ import { useState, useSyncExternalStore, type FormEvent } from "react";
 import { Link, useRouter } from "@/i18n/navigation";
 import { Button, ButtonLink } from "@/components/ui/Button";
 import { cart, useCart } from "@/components/cart/cart-store";
-import { toPriceLines } from "@/lib/cart";
+import { lineKey, lineTotal, toPriceLines } from "@/lib/cart";
 import type { PaymentMethod } from "@/lib/checkout";
 import { cn } from "@/lib/cn";
 import { cartSubtotal, formatPrice } from "@/lib/price";
@@ -72,7 +72,7 @@ export function CheckoutForm({ zones, methods, defaultEmail, defaultPhone }: Pro
         notes: get("notes"),
         paymentMethod: method,
         locale,
-        items: items.map((i) => ({ variantId: i.variantId, qty: i.qty })),
+        items: items.map((i) => ({ variantId: i.variantId, qty: i.qty, designId: i.designId })),
       });
       if (res.ok) {
         if (res.redirectUrl) {
@@ -88,7 +88,7 @@ export function CheckoutForm({ zones, methods, defaultEmail, defaultPhone }: Pro
         document.querySelector<HTMLElement>("[aria-invalid=true]")?.focus();
       } else if (res.error === "outOfStock" || res.error === "unavailable") {
         const line = items.find((i) => i.variantId === res.variantId);
-        if (res.error === "unavailable" && line) cart.remove(line.variantId);
+        if (res.error === "unavailable" && line) cart.remove(lineKey(line));
         setFormError(t(`errors.${res.error}`, { name: line?.name[locale] ?? "" }));
       } else {
         setFormError(t(`errors.${res.error}`));
@@ -198,13 +198,13 @@ export function CheckoutForm({ zones, methods, defaultEmail, defaultPhone }: Pro
         <h2 className="font-display text-2xl font-bold">{t("summary")}</h2>
         <ul className="flex flex-col gap-2">
           {items.map((i) => (
-            <li key={i.variantId} className="flex justify-between gap-3 text-sm">
+            <li key={lineKey(i)} className="flex justify-between gap-3 text-sm">
               <span>
                 <span className="font-bold">{i.name[locale]}</span> × {i.qty.toLocaleString(locale === "ar" ? "ar-EG" : "en")}
                 <br />
                 {sizeLabel(i.size)[locale]} · {tp(`colors.${i.color}` as "colors.white")}
               </span>
-              <span className="shrink-0 font-bold">{formatPrice(i.unitPrice * i.qty, locale)}</span>
+              <span className="shrink-0 font-bold">{formatPrice(lineTotal(i), locale)}</span>
             </li>
           ))}
         </ul>

@@ -26,7 +26,7 @@ const variant = (id: string, over: Partial<PricingVariant> = {}): PricingVariant
   stock: 5,
   age_size: "4-5",
   color: "white",
-  product: { name_en: "Thunder Kid Tee", name_ar: "تيشيرت ثاندر كيد", base_price: 45000, is_active: true },
+  product: { name_en: "Thunder Kid Tee", name_ar: "تيشيرت ثاندر كيد", base_price: 45000, is_active: true, is_blank: false },
   ...over,
 });
 
@@ -77,5 +77,56 @@ describe("priceOrder", () => {
   it("rejects missing or inactive products", () => {
     expect(priceOrder([{ variantId: V2, qty: 1 }], [variant(V1)], 0)).toEqual({ ok: false, error: "unavailable", variantId: V2 });
     expect(priceOrder([{ variantId: V1, qty: 1 }], [variant(V1, { product: { ...variant(V1).product, is_active: false } })], 0)).toMatchObject({ ok: false, error: "unavailable" });
+  });
+});
+
+describe("priceOrder with custom designs", () => {
+  const BLANK = "33333333-3333-4333-8333-333333333333";
+  const D1 = "44444444-4444-4444-8444-444444444444";
+  const D2 = "55555555-5555-4555-8555-555555555555";
+  const blank = (over: Partial<PricingVariant> = {}) =>
+    variant(BLANK, { age_size: "6-7", color: "pink", stock: 3, product: { name_en: "Custom tee", name_ar: "تيشيرت بتصميمك", base_price: 30000, is_active: true, is_blank: true }, ...over });
+  const custom = (designs: Record<string, { color: string; size: string; sides: number }>, printPrice: number | null = 15000) => ({
+    designs: new Map(Object.entries(designs)),
+    prices: { printPrice, secondSidePrice: 8000 },
+  });
+  const pinkFront = { color: "pink", size: "6-7", sides: 1 };
+
+  it("prices the blank plus the print, with the second side extra", () => {
+    const r = priceOrder(
+      [{ variantId: BLANK, qty: 1, designId: D1 }, { variantId: BLANK, qty: 2, designId: D2 }, { variantId: V1, qty: 1 }],
+      [blank(), variant(V1)],
+      5000,
+      custom({ [D1]: pinkFront, [D2]: { ...pinkFront, sides: 2 } }),
+    );
+    expect(r.ok && r.lines.map((l) => [l.designId, l.unitPrice, l.customPrint, l.qty])).toEqual([
+      [D1, 30000, 15000, 1],
+      [D2, 30000, 23000, 2],
+      [undefined, 45000, 0, 1],
+    ]);
+    expect(r).toMatchObject({ subtotal: 45000 + 2 * 53000 + 45000, total: 196000 + 5000 });
+  });
+
+  it("checks stock across designs that use the same blank tee", () => {
+    const r = priceOrder([{ variantId: BLANK, qty: 2, designId: D1 }, { variantId: BLANK, qty: 2, designId: D2 }], [blank()], 0, custom({ [D1]: pinkFront, [D2]: pinkFront }));
+    expect(r).toEqual({ ok: false, error: "outOfStock", variantId: BLANK });
+  });
+
+  it("refuses a blank alone, unknown designs, mismatched tees and custom tees that aren't on sale", () => {
+    const off = { ok: false, error: "unavailable", variantId: BLANK };
+    expect(priceOrder([{ variantId: BLANK, qty: 1 }], [blank()], 0, custom({}))).toEqual(off);
+    expect(priceOrder([{ variantId: BLANK, qty: 1, designId: D1 }], [blank()], 0, custom({}))).toEqual(off);
+    expect(priceOrder([{ variantId: BLANK, qty: 1, designId: D1 }], [blank()], 0, custom({ [D1]: { ...pinkFront, color: "blue" } }))).toEqual(off);
+    expect(priceOrder([{ variantId: BLANK, qty: 1, designId: D1 }], [blank()], 0, custom({ [D1]: pinkFront }, null))).toEqual(off);
+    expect(priceOrder([{ variantId: BLANK, qty: 1, designId: D1 }], [blank({ product: { ...blank().product, is_active: false } })], 0, custom({ [D1]: pinkFront }))).toEqual(off);
+    // A design can't be printed on a ready-made tee.
+    expect(priceOrder([{ variantId: V1, qty: 1, designId: D1 }], [variant(V1)], 0, custom({ [D1]: pinkFront }))).toMatchObject({ error: "unavailable" });
+  });
+
+  it("keeps two designs on the same blank as separate lines", () => {
+    expect(mergeItems([{ variantId: BLANK, qty: 1, designId: D1 }, { variantId: BLANK, qty: 1, designId: D2 }, { variantId: BLANK, qty: 2, designId: D1 }])).toEqual([
+      { variantId: BLANK, qty: 3, designId: D1 },
+      { variantId: BLANK, qty: 1, designId: D2 },
+    ]);
   });
 });

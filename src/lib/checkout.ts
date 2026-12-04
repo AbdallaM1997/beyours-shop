@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { normalizeEgyptPhone } from "./auth";
 import { MAX_QTY_PER_LINE } from "./cart";
+import { customPrintPrice, type PrintPrices } from "./custom-tee";
 import { cartSubtotal, type Piasters } from "./price";
 
 export const PAYMENT_METHODS = ["cod", "card", "wallet"] as const;
@@ -44,7 +45,7 @@ export const checkoutSchema = z
     paymentMethod: z.enum(PAYMENT_METHODS),
     locale: z.enum(["ar", "en"]),
     items: z
-      .array(z.object({ variantId: z.uuid(), qty: z.number().int().min(1).max(MAX_QTY_PER_LINE) }))
+      .array(z.object({ variantId: z.uuid(), qty: z.number().int().min(1).max(MAX_QTY_PER_LINE), designId: z.uuid().optional() }))
       .min(1)
       .max(MAX_LINES),
   })
@@ -64,50 +65,92 @@ export function fieldErrors(error: z.ZodError): Record<string, string> {
   return out;
 }
 
-/** Combine duplicate variants (same tee added twice) into one line. */
-export function mergeItems(items: { variantId: string; qty: number }[]) {
-  const map = new Map<string, number>();
-  for (const i of items) map.set(i.variantId, (map.get(i.variantId) ?? 0) + i.qty);
-  return [...map].map(([variantId, qty]) => ({ variantId, qty }));
+export type OrderItemInput = { variantId: string; qty: number; designId?: string };
+
+/** Combine duplicate lines (same tee, or same design, added twice) into one line. */
+export function mergeItems(items: OrderItemInput[]): OrderItemInput[] {
+  const map = new Map<string, OrderItemInput>();
+  for (const i of items) {
+    const key = i.designId ?? i.variantId;
+    const seen = map.get(key);
+    map.set(key, seen ? { ...seen, qty: seen.qty + i.qty } : { ...i });
+  }
+  return [...map.values()];
 }
 
 /** Variant row as loaded by the server for pricing (prices from the database, never the browser). */
 export type PricingVariant = {
   id: string;
   stock: number;
-  product: { name_en: string; name_ar: string; base_price: number; is_active: boolean };
+  product: { name_en: string; name_ar: string; base_price: number; is_active: boolean; is_blank: boolean };
   age_size: string;
   color: string;
 };
 
-export type PricedLine = { variantId: string; qty: number; unitPrice: Piasters; nameEn: string; nameAr: string; size: string; color: string };
+export type PricedLine = {
+  variantId: string;
+  qty: number;
+  unitPrice: Piasters;
+  /** Print price per tee for custom designs (0 for ready-made tees). */
+  customPrint: Piasters;
+  designId?: string;
+  nameEn: string;
+  nameAr: string;
+  size: string;
+  color: string;
+};
+
+/** A saved design as checkout sees it, already checked to belong to this customer or browser. */
+export type OrderDesign = { color: string; size: string; sides: number };
+export type CustomPricing = { designs: Map<string, OrderDesign>; prices: PrintPrices };
+const NO_CUSTOM: CustomPricing = { designs: new Map(), prices: { printPrice: null, secondSidePrice: 0 } };
 
 export type PricingResult =
   | { ok: true; lines: PricedLine[]; subtotal: Piasters; shippingFee: Piasters; total: Piasters }
   | { ok: false; error: "unavailable" | "outOfStock"; variantId: string };
 
-/** Recalculate the order from database rows. The browser cart's prices are ignored. */
-export function priceOrder(
-  items: { variantId: string; qty: number }[],
-  variants: PricingVariant[],
-  shippingFee: Piasters,
-): PricingResult {
+/**
+ * Recalculate the order from database rows. The browser cart's prices are ignored.
+ * Custom lines print a saved design on the hidden blank tee: the blank variant must match the
+ * design's colour and size, custom tees must be on sale (blank active, print price set), and the
+ * price is the blank's price plus the print price for the design's printed sides.
+ */
+export function priceOrder(items: OrderItemInput[], variants: PricingVariant[], shippingFee: Piasters, custom: CustomPricing = NO_CUSTOM): PricingResult {
   const byId = new Map(variants.map((v) => [v.id, v]));
   const lines: PricedLine[] = [];
+  const wanted = new Map<string, number>();
   for (const item of mergeItems(items)) {
     const v = byId.get(item.variantId);
     if (!v || !v.product.is_active) return { ok: false, error: "unavailable", variantId: item.variantId };
-    if (v.stock < item.qty) return { ok: false, error: "outOfStock", variantId: item.variantId };
+
+    let customPrint = 0;
+    if (item.designId || v.product.is_blank) {
+      const design = item.designId ? custom.designs.get(item.designId) : undefined;
+      const print = design ? customPrintPrice(design.sides, custom.prices) : null;
+      // A blank tee alone, someone else's design, a mismatched variant or no print price yet.
+      if (!v.product.is_blank || !design || print === null || design.color !== v.color || design.size !== v.age_size) {
+        return { ok: false, error: "unavailable", variantId: item.variantId };
+      }
+      customPrint = print;
+    }
+
+    // Several designs can use the same blank variant: check stock against their total.
+    const total = (wanted.get(v.id) ?? 0) + item.qty;
+    if (v.stock < total) return { ok: false, error: "outOfStock", variantId: item.variantId };
+    wanted.set(v.id, total);
+
     lines.push({
       variantId: v.id,
       qty: item.qty,
       unitPrice: v.product.base_price,
+      customPrint,
+      designId: item.designId,
       nameEn: v.product.name_en,
       nameAr: v.product.name_ar,
       size: v.age_size,
       color: v.color,
     });
   }
-  const subtotal = cartSubtotal(lines.map((l) => ({ unitPrice: l.unitPrice, qty: l.qty })));
+  const subtotal = cartSubtotal(lines.map((l) => ({ unitPrice: l.unitPrice, qty: l.qty, customPrint: l.customPrint })));
   return { ok: true, lines, subtotal, shippingFee, total: subtotal + shippingFee };
 }

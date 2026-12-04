@@ -34,7 +34,8 @@ export async function listProducts(opts: { filter?: ShopFilter; limit?: number }
   const supabase = publicClient();
   if (!supabase) return sampleList(opts.filter, opts.limit).map((r) => toCatalogProduct(r));
 
-  let query = supabase.from("products").select(PRODUCT_SELECT).eq("is_active", true).order("created_at", { ascending: false });
+  // The blank tee for Studio designs is never listed (is_blank).
+  let query = supabase.from("products").select(PRODUCT_SELECT).eq("is_active", true).eq("is_blank", false).order("created_at", { ascending: false });
   if (opts.filter) query = query.in("category", categoriesFor(opts.filter));
   if (opts.limit) query = query.limit(opts.limit);
 
@@ -64,6 +65,7 @@ export async function getProduct(slug: string): Promise<ProductDetail | null> {
     .from("products")
     .select(PRODUCT_SELECT)
     .eq("is_active", true)
+    .eq("is_blank", false)
     .eq("slug", slug)
     .maybeSingle<ProductRow>();
   if (error) {

@@ -5,7 +5,7 @@ import { useSyncExternalStore } from "react";
 import { Link } from "@/i18n/navigation";
 import { ButtonLink } from "@/components/ui/Button";
 import { TeeShape } from "@/components/ui/TeeShape";
-import { MAX_QTY_PER_LINE, toPriceLines } from "@/lib/cart";
+import { lineKey, lineTotal, MAX_QTY_PER_LINE, toPriceLines } from "@/lib/cart";
 import { cartSubtotal, formatPrice } from "@/lib/price";
 import { colorToken, sizeLabel } from "@/lib/products";
 import type { Locale } from "@/i18n/routing";
@@ -39,28 +39,42 @@ export function CartView() {
   return (
     <div className="grid gap-8 lg:grid-cols-[1fr_360px]">
       <ul className="flex flex-col gap-4">
-        {items.map((i) => (
-          <li key={i.variantId} className="flex gap-4 rounded-3xl border-[3px] border-ink bg-paper p-4 shadow-sticker">
-            <Link href={`/product/${i.slug}`} className="relative size-24 shrink-0 rounded-2xl bg-mist">
-              <TeeShape color={colorToken(i.color)} className="absolute inset-[12%]" />
-            </Link>
-            <div className="flex min-w-0 flex-1 flex-col gap-1">
-              <div className="flex items-start justify-between gap-2">
-                <Link href={`/product/${i.slug}`} className="font-display text-lg font-semibold">{i.name[locale]}</Link>
-                <span className="shrink-0 font-display text-lg font-bold text-brand-pink">{formatPrice(i.unitPrice * i.qty, locale)}</span>
+        {items.map((i) => {
+          // Custom tees link back to their design in the Studio.
+          const href = i.designId ? { pathname: "/studio" as const, query: { design: i.designId } } : `/product/${i.slug}`;
+          return (
+            <li key={lineKey(i)} className="flex gap-4 rounded-3xl border-[3px] border-ink bg-paper p-4 shadow-sticker">
+              <Link href={href} className="relative size-24 shrink-0 overflow-hidden rounded-2xl bg-mist">
+                {i.preview ? (
+                  // eslint-disable-next-line @next/next/no-img-element -- local preview of the customer's design
+                  <img src={i.preview} alt="" className="size-full object-cover" />
+                ) : (
+                  <TeeShape color={colorToken(i.color)} className="absolute inset-[12%]" />
+                )}
+              </Link>
+              <div className="flex min-w-0 flex-1 flex-col gap-1">
+                <div className="flex items-start justify-between gap-2">
+                  <Link href={href} className="font-display text-lg font-semibold">{i.name[locale]}</Link>
+                  <span className="shrink-0 font-display text-lg font-bold text-brand-pink">{formatPrice(lineTotal(i), locale)}</span>
+                </div>
+                <p className="text-sm text-muted">
+                  {t("size")}: {sizeLabel(i.size)[locale]} · {t("color")}: {tp(`colors.${i.color}` as "colors.white")}
+                </p>
+                {i.designId && (
+                  <p className="text-sm text-muted">
+                    {t("withDesign", { print: formatPrice(i.customPrint ?? 0, locale) })}
+                  </p>
+                )}
+                <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-2">
+                  <QtyStepper value={i.qty} max={Math.min(MAX_QTY_PER_LINE, i.maxQty)} onChange={(q) => cart.setQty(lineKey(i), q)} />
+                  <button type="button" onClick={() => cart.remove(lineKey(i))} className="font-bold text-muted underline">
+                    {t("remove")}
+                  </button>
+                </div>
               </div>
-              <p className="text-sm text-muted">
-                {t("size")}: {sizeLabel(i.size)[locale]} · {t("color")}: {tp(`colors.${i.color}` as "colors.white")}
-              </p>
-              <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-2">
-                <QtyStepper value={i.qty} max={Math.min(MAX_QTY_PER_LINE, i.maxQty)} onChange={(q) => cart.setQty(i.variantId, q)} />
-                <button type="button" onClick={() => cart.remove(i.variantId)} className="font-bold text-muted underline">
-                  {t("remove")}
-                </button>
-              </div>
-            </div>
-          </li>
-        ))}
+            </li>
+          );
+        })}
       </ul>
 
       <aside className="flex h-fit flex-col gap-4 rounded-3xl border-[3px] border-ink bg-brand-yellow p-6 shadow-sticker-lg">

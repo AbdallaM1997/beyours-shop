@@ -80,10 +80,13 @@ export default async function AdminOrderPage({ params }: Props) {
                       {i.name.en}
                       {i.designId && <span className="ms-2 rounded bg-brand-pink px-1.5 text-xs text-paper">Custom</span>}
                     </td>
-                    <td className="py-2">{i.size} yrs · {i.color}</td>
+                    <td className="py-2">
+                      {i.size} yrs · {i.color}
+                      {i.designId && <span className="block text-xs text-muted">Tee {formatPrice(i.unitPrice, "en")} + print {formatPrice(i.customPrint, "en")}</span>}
+                    </td>
                     <td className="hidden py-2 font-mono text-xs sm:table-cell">{i.sku}</td>
                     <td className="py-2 text-end">{i.qty}</td>
-                    <td className="py-2 text-end whitespace-nowrap">{formatPrice(i.unitPrice * i.qty, "en")}</td>
+                    <td className="py-2 text-end whitespace-nowrap">{formatPrice((i.unitPrice + i.customPrint) * i.qty, "en")}</td>
                   </tr>
                 ))}
               </tbody>

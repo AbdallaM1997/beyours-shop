@@ -3,6 +3,7 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 import { StudioLoader } from "@/components/studio/StudioLoader";
 import { aiConfigured } from "@/server/ai/client";
 import { DAILY_LIMIT } from "@/server/ai/guard";
+import { getCustomTeeOffer } from "@/server/custom-tee";
 import { getDesignForEditing } from "@/server/designs";
 import { getUser } from "@/server/session";
 
@@ -18,7 +19,7 @@ export default async function StudioPage({ params, searchParams }: Props) {
   const [{ locale }, { design }] = await Promise.all([params, searchParams]);
   setRequestLocale(locale);
   const designId = typeof design === "string" ? design : null;
-  const [user, initial] = await Promise.all([getUser(), designId ? getDesignForEditing(designId) : null]);
+  const [user, initial, offer] = await Promise.all([getUser(), designId ? getDesignForEditing(designId) : null, getCustomTeeOffer()]);
   const aiAvailable = aiConfigured() && !!process.env.SUPABASE_SECRET_KEY;
   return (
     <StudioLoader
@@ -29,6 +30,7 @@ export default async function StudioPage({ params, searchParams }: Props) {
       signedIn={!!user}
       initial={initial}
       loadFailed={!!designId && !initial}
+      offer={offer}
     />
   );
 }

@@ -18,6 +18,8 @@ export type OrderAddress = {
 export type OrderItemView = {
   qty: number;
   unitPrice: number;
+  /** Print price per tee for custom designs (0 for ready-made tees). */
+  customPrint: number;
   size: string;
   color: string;
   name: { en: string; ar: string };
@@ -47,7 +49,7 @@ export type OrderView = {
 
 const ORDER_SELECT =
   "id, number, locale, status, payment_method, payment_status, subtotal, shipping_fee, total, customer_name, phone, email, notes, address, created_at, " +
-  "order_items(qty, unit_price, design_id, variant:product_variants(age_size, color, sku, product:products(name_en, name_ar, slug)))";
+  "order_items(qty, unit_price, custom_print_price, design_id, variant:product_variants(age_size, color, sku, product:products(name_en, name_ar, slug)))";
 
 type OrderRow = {
   id: string;
@@ -68,6 +70,7 @@ type OrderRow = {
   order_items: {
     qty: number;
     unit_price: number;
+    custom_print_price: number;
     design_id: string | null;
     variant: { age_size: string; color: string; sku: string; product: { name_en: string; name_ar: string; slug: string } };
   }[];
@@ -93,6 +96,7 @@ function toView(r: OrderRow): OrderView {
     items: r.order_items.map((i) => ({
       qty: i.qty,
       unitPrice: i.unit_price,
+      customPrint: i.custom_print_price ?? 0,
       size: i.variant.age_size,
       color: i.variant.color,
       name: { en: i.variant.product.name_en, ar: i.variant.product.name_ar },

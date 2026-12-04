@@ -168,7 +168,7 @@ async function viewer() {
   return { userId: user?.id ?? null, visitorId };
 }
 
-export type EditableDesign = { id: string; color: TeeColor; size: string; scene: DesignScene };
+export type EditableDesign = { id: string; color: TeeColor; size: string; scene: DesignScene; previewUrl: string | null };
 
 /** A saved design of this customer or browser, with signed picture URLs, to reopen in the Studio. */
 export async function getDesignForEditing(id: string): Promise<EditableDesign | null> {
@@ -176,18 +176,22 @@ export async function getDesignForEditing(id: string): Promise<EditableDesign | 
   const db = createServiceClient();
   const { data: row } = await db
     .from("designs")
-    .select("id, owner_id, visitor_id, saved_at, color, size, canvas_json, asset_paths")
+    .select("id, owner_id, visitor_id, saved_at, color, size, canvas_json, asset_paths, preview_path")
     .eq("id", id)
     .maybeSingle();
   if (!row?.saved_at || !ownedBy(row, await viewer())) return null;
 
-  const paths: string[] = row.asset_paths ?? [];
-  let urls: string[] = [];
-  if (paths.length) {
-    const { data } = await db.storage.from(UPLOADS_BUCKET).createSignedUrls(paths, SIGNED_URL_SECONDS);
-    urls = paths.map((p) => data?.find((d) => d.path === p)?.signedUrl ?? "");
-  }
-  return { id: row.id, color: row.color as TeeColor, size: row.size, scene: resolveScene(row.canvas_json as DesignScene, urls) };
+  const assets: string[] = row.asset_paths ?? [];
+  const paths = row.preview_path ? [...assets, row.preview_path] : assets;
+  const { data } = paths.length ? await db.storage.from(UPLOADS_BUCKET).createSignedUrls(paths, SIGNED_URL_SECONDS) : { data: [] };
+  const url = (p: string) => data?.find((d) => d.path === p)?.signedUrl ?? "";
+  return {
+    id: row.id,
+    color: row.color as TeeColor,
+    size: row.size,
+    scene: resolveScene(row.canvas_json as DesignScene, assets.map(url)),
+    previewUrl: row.preview_path ? url(row.preview_path) || null : null,
+  };
 }
 
 export type DesignSummary = { id: string; createdAt: string; color: TeeColor; size: string; previewUrl: string | null; status: string };

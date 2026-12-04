@@ -93,8 +93,9 @@ export default async function OrderPage({ params }: Props) {
                 <span className="block text-sm text-muted">
                   {sizeLabel(i.size)[locale]} · {tp(`colors.${i.color}` as "colors.white")}
                 </span>
+                {i.designId && <span className="block text-sm text-muted">{t("withDesign", { print: formatPrice(i.customPrint, locale) })}</span>}
               </span>
-              <span className="shrink-0 font-bold">{formatPrice(i.unitPrice * i.qty, locale)}</span>
+              <span className="shrink-0 font-bold">{formatPrice((i.unitPrice + i.customPrint) * i.qty, locale)}</span>
             </li>
           ))}
         </ul>
