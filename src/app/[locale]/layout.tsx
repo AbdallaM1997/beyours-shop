@@ -52,7 +52,8 @@ export default async function LocaleLayout({
       <body className="antialiased">
         <NextIntlClientProvider>
           <Nav />
-          <main>{children}</main>
+          {/* At least one screen tall, so the footer starts below the fold and never jumps while the cart or Studio loads in the browser. */}
+          <main className="min-h-svh">{children}</main>
           <Footer />
         </NextIntlClientProvider>
       </body>
