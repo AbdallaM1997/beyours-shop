@@ -11,7 +11,9 @@
     "studio": "استوديو التصميم",
     "account": "حسابي",
     "cart": "السلة",
-    "switchLocale": "English"
+    "switchLocale": "English",
+    "menu": "القائمة",
+    "closeMenu": "اقفل القائمة"
   },
   "home": {
     "tag": "كن مختلفًا",

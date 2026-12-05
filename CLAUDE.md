@@ -17,12 +17,13 @@ Plan: "BeYours E-commerce Site — Plan & Milestones" doc.
 - Fabric.js for the 2D shirt editor; React Three Fiber (three.js) for the 3D preview
 - Gemini API (Nano Banana 2, model `gemini-3.1-flash-image`) via `@google/genai`, server-side only
 - Paymob (cards, wallets) + cash on delivery
-- Vitest for unit tests (`tests/`); Playwright for end-to-end is added in M3
+- Vitest for unit tests (`tests/`); Playwright for end-to-end (`e2e/`, Chromium at desktop 1280 and phone 375)
 - Deploy on Vercel
 
 ## Commands
 - `npm run dev` start the app
 - `npm run lint` / `npm run typecheck` / `npm test` / `npm run build`
+- `npm run test:e2e` builds into `.next-e2e` with every key blanked (sample products, no Supabase / Gemini / Paymob / Resend) and runs `e2e/` on port 3100; safe beside `npm run dev`. First time: `npx playwright install chromium`
 - `supabase db push --remote` apply migrations in `supabase/migrations` to the linked project (Supabase CLI 3 targets the local stack without `--remote`; add `--dry-run` first)
 
 ## Brand tokens (Tailwind theme: bg-brand-blue, bg-brand-pink, text-muted, shadow-sticker, font-display ...)
@@ -74,3 +75,5 @@ new → design_check (custom only) → printing → ready → shipped → delive
   - [x] Settings `/admin/settings`: custom print prices (M4), Delivery fees (fee in EGP, 0 = free, and days like "2-4" per governorate; owner saves, everyone sees; `saveShippingFees`), Team (staff with role and last sign-in; owner changes others' roles or removes access, never their own, so an owner always remains; adds an existing Auth user by email: `changeStaffRole` / `addTeamMember` with the service client, logged with `console.info`). Staff logins are still created in Supabase → Authentication (with a password). Rules in `src/lib/admin-settings.ts`, actions in `src/server/admin-settings.ts`, team loading in `src/server/admin-team.ts`
 - [ ] M6 QA, performance, SEO, beta
   - [x] SEO basics: `/sitemap.xml` (public pages + every listed product in ar and en with hreflang, hourly) and `/robots.txt` (admin, api, auth, account, cart, checkout, login, order, dev closed; Vercel previews fully closed) from `src/app/sitemap.ts` / `robots.ts`. Storefront pages use `pageMetadata` (title, description, canonical, hreflang with Arabic as x-default, Open Graph + X card); the layout sets `metadataBase` from `siteBaseUrl()` (NEXT_PUBLIC_SITE_URL, else VERCEL_PROJECT_PRODUCTION_URL, else localhost). Share picture `src/app/[locale]/opengraph-image.tsx` (logo + stickers, no words, 1200 × 630); product pages use their photos and add schema.org Product JSON-LD (EGP price, in stock). Helpers in `src/lib/seo.ts`
+  - [x] End-to-end tests (Playwright, `playwright.config.ts`, specs in `e2e/`): languages (Arabic default, RTL, switch), shop + category filter, product → cart (qty, reload, remove), checkout field errors without placing an order, admin pages need a staff login, robots / sitemap / product JSON-LD / share picture, no sideways scrolling on storefront pages at 375px, the phone menu. Separate `e2e` job in CI (report uploaded on failure). `next.config.ts` reads `NEXT_DIST_DIR`
+  - [x] Phone menu: under 1024px the header links (shop sections, account, Studio) open from a menu button (`src/components/layout/MobileMenu.tsx`; closes on a link, Escape or a tap outside)

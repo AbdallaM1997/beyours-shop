@@ -1,0 +1,123 @@
+import { expect, test } from "@playwright/test";
+
+test.describe("languages", () => {
+  test.describe("Arabic browser", () => {
+    test.use({ locale: "ar-EG" });
+
+    test("opens in Arabic, right to left, and switches to English", async ({ page }) => {
+      await page.goto("/");
+      await expect(page).toHaveURL(/\/ar$/);
+      await expect(page.locator("html")).toHaveAttribute("lang", "ar");
+      await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+
+      await page.getByRole("button", { name: "English" }).click();
+      await expect(page).toHaveURL(/\/en$/);
+      await expect(page.locator("html")).toHaveAttribute("lang", "en");
+      await expect(page.locator("html")).toHaveAttribute("dir", "ltr");
+
+      await page.getByRole("button", { name: "عربي" }).click();
+      await expect(page).toHaveURL(/\/ar$/);
+      await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+    });
+  });
+
+  test.describe("other languages", () => {
+    test.use({ locale: "fr-FR" });
+
+    test("fall back to Arabic", async ({ page }) => {
+      await page.goto("/");
+      await expect(page).toHaveURL(/\/ar$/);
+    });
+  });
+
+  test.describe("English browser", () => {
+    test.use({ locale: "en-US" });
+
+    test("opens in English", async ({ page }) => {
+      await page.goto("/");
+      await expect(page).toHaveURL(/\/en$/);
+      await expect(page.locator("html")).toHaveAttribute("dir", "ltr");
+    });
+  });
+});
+
+test.describe("shop", () => {
+  test("lists the tees and filters by category", async ({ page }) => {
+    await page.goto("/en/shop");
+    await expect(page.getByRole("heading", { level: 1, name: "Shop" })).toBeVisible();
+    await expect(page.getByText("4 tees")).toBeVisible();
+    for (const name of ["Thunder Kid Tee", "Big Mouth Tee", "Peace Out Tee", "Electric Blue Tee"]) {
+      await expect(page.getByRole("link", { name: new RegExp(name) })).toBeVisible();
+    }
+
+    // Unisex tees show under both boys and girls.
+    await page.goto("/en/shop?c=girls");
+    await expect(page.getByRole("heading", { level: 1, name: "Girls" })).toBeVisible();
+    await expect(page.getByRole("link", { name: /Peace Out Tee/ })).toBeVisible();
+    await expect(page.getByRole("link", { name: /Big Mouth Tee/ })).toBeVisible();
+    await expect(page.getByRole("link", { name: /Thunder Kid Tee/ })).toHaveCount(0);
+  });
+
+  test("opens a product from the shop", async ({ page }) => {
+    await page.goto("/ar/shop");
+    await page.getByRole("link", { name: /تيشيرت بيس أوت/ }).click();
+    await expect(page).toHaveURL(/\/ar\/product\/peace-out-tee$/);
+    await expect(page.getByRole("heading", { level: 1, name: "تيشيرت بيس أوت" })).toBeVisible();
+  });
+});
+
+// Every storefront page must fit a 375px phone without sideways scrolling, in both directions.
+const PAGES = ["", "/shop", "/product/thunder-kid-tee", "/cart", "/checkout", "/size-guide", "/shipping", "/faq", "/login"];
+for (const locale of ["ar", "en"]) {
+  test(`${locale} pages load without sideways scrolling`, async ({ page }) => {
+    for (const path of PAGES) {
+      const res = await page.goto(`/${locale}${path}`);
+      expect(res?.status(), `${locale}${path}`).toBe(200);
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      expect(overflow, `/${locale}${path} scrolls sideways by ${overflow}px`).toBeLessThanOrEqual(0);
+    }
+  });
+}
+
+test("unknown pages show the not-found page", async ({ page }) => {
+  const res = await page.goto("/en/product/no-such-tee");
+  expect(res?.status()).toBe(404);
+});
+
+test.describe("phone menu", () => {
+  test("opens the shop sections and the Studio on small screens", async ({ page, isMobile }) => {
+    await page.goto("/en");
+    const menu = page.getByRole("button", { name: "Menu" });
+    if (!isMobile) {
+      // Wide screens show the links in the header instead.
+      await expect(menu).toBeHidden();
+      await expect(page.getByRole("banner").getByRole("link", { name: "Girls" })).toBeVisible();
+      return;
+    }
+
+    await menu.click();
+    const close = page.getByRole("button", { name: "Close menu" });
+    await expect(close).toHaveAttribute("aria-expanded", "true");
+    await page.keyboard.press("Escape");
+    await expect(menu).toHaveAttribute("aria-expanded", "false");
+    await expect(menu).toBeFocused();
+
+    await menu.click();
+    await page.getByRole("banner").getByRole("link", { name: "Girls" }).click();
+    await expect(page).toHaveURL(/\/en\/shop\?c=girls$/);
+    await expect(page.getByRole("heading", { level: 1, name: "Girls" })).toBeVisible();
+    await expect(menu).toHaveAttribute("aria-expanded", "false");
+
+    await menu.click();
+    await page.getByRole("banner").getByRole("link", { name: /Design Studio/ }).click();
+    await expect(page).toHaveURL(/\/en\/studio$/);
+  });
+
+  test("works in Arabic", async ({ page, isMobile }) => {
+    test.skip(!isMobile, "phone only");
+    await page.goto("/ar");
+    await page.getByRole("button", { name: "القائمة" }).click();
+    await page.getByRole("banner").getByRole("link", { name: "المتجر" }).click();
+    await expect(page).toHaveURL(/\/ar\/shop$/);
+  });
+});
