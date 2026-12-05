@@ -3,6 +3,7 @@
 
 # next.js
 /.next/
+/.next-e2e/
 /out/
 /build
 next-env.d.ts
@@ -24,3 +25,5 @@ npm-debug.log*
 /coverage
 /test-results/
 /playwright-report/
+/blob-report/
+/playwright/.cache/

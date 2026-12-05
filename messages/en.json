@@ -11,7 +11,9 @@
     "studio": "Design Studio",
     "account": "Account",
     "cart": "Cart",
-    "switchLocale": "عربي"
+    "switchLocale": "عربي",
+    "menu": "Menu",
+    "closeMenu": "Close menu"
   },
   "home": {
     "tag": "BE DIFFERENT",
