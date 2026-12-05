@@ -3,14 +3,14 @@
 import { z } from "zod";
 import { MAX_ASSETS } from "@/lib/design";
 import { AGE_SIZES, TEE_COLORS } from "@/lib/products";
-import { STUDIO_SIDES } from "@/lib/studio";
+import { PRINT_PARTS } from "@/lib/tee-pattern";
 import { finishDesign, startDesign, type FinishResult, type StartResult } from "@/server/designs";
 import { identify } from "@/server/visitor";
 
 const StartBody = z.object({
   color: z.enum(TEE_COLORS),
   size: z.enum(AGE_SIZES),
-  printSides: z.array(z.enum(STUDIO_SIDES)).min(1).max(STUDIO_SIDES.length),
+  printParts: z.array(z.enum(PRINT_PARTS)).min(1).max(PRINT_PARTS.length),
   assets: z.array(z.enum(["png", "jpeg"])).max(MAX_ASSETS),
 });
 
@@ -22,7 +22,7 @@ export async function startDesignSave(input: unknown): Promise<StartResult | Una
   const parsed = StartBody.safeParse(input);
   if (!parsed.success) return { ok: false, reason: "invalid" };
   try {
-    return await startDesign(await identify(), { ...parsed.data, printSides: [...new Set(parsed.data.printSides)] });
+    return await startDesign(await identify(), { ...parsed.data, printParts: [...new Set(parsed.data.printParts)] });
   } catch (err) {
     console.error("startDesignSave failed", err);
     return { ok: false, reason: "error" };

@@ -1,7 +1,8 @@
-import { Canvas, FabricImage, FabricObject, IText, Point, util } from "fabric";
+import { Canvas, FabricImage, FabricObject, Group, IText, Point, Polygon, util } from "fabric";
 import { removeLightBackground } from "@/lib/remove-background";
-import type { DesignScene } from "@/lib/design";
-import { designUnits, isSleeve, MIN_PRINT_DPI, placeImage, printDpi, STUDIO_SIDES, type LayerKind, type StudioSide } from "@/lib/studio";
+import { toTeeScene, type DesignScene } from "@/lib/design";
+import { MIN_PRINT_DPI, type LayerKind } from "@/lib/studio";
+import { chestBox, measureInk, PRINT_PARTS, REFERENCE_SIZE, STUDIO_VIEWS, teeDpi, viewLayout, type Box, type PrintPart, type StudioView } from "@/lib/tee-pattern";
 
 // Our own fields on every object, kept when the scene is saved and restored (undo, sides).
 FabricObject.customProperties = ["layerId", "layerKind", "layerName", "cutOut"];
@@ -19,18 +20,18 @@ export type Layer = {
   cutOut?: boolean;
 };
 export type EditorState = {
-  /** The print area being edited: new layers go here, undo works here. */
-  side: StudioSide;
+  /** The side of the tee being edited (front or back): new layers go here, undo works here. */
+  view: StudioView;
   layers: Layer[];
   selectedId: string | null;
   canUndo: boolean;
   canRedo: boolean;
-  /** No layers on any area. */
+  /** No layers on either side. */
   empty: boolean;
-  /** Areas with at least one visible layer: what gets printed and priced. */
-  printed: StudioSide[];
-  /** Layers on each area (visible or not), for the area tabs. */
-  counts: Record<StudioSide, number>;
+  /** Print parts with ink on them (body, sleeve halves): what gets printed and priced. */
+  printed: PrintPart[];
+  /** Layers on each side (visible or not), for the Front / Back switch. */
+  counts: Record<StudioView, number>;
   /** Goes up on every change to the design, so the Studio knows when it needs saving again. */
   revision: number;
 };
@@ -38,7 +39,10 @@ export type EditorState = {
 const HISTORY_LIMIT = 30;
 const CONTROL_STYLE = { cornerColor: "#FFFFFF", cornerStrokeColor: "#000000", borderColor: "#98F800", transparentCorners: false, cornerSize: 14 } as const;
 
-type SideState = { canvas: Canvas; current: string; past: string[]; future: string[] };
+type ViewState = { canvas: Canvas; current: string; past: string[]; future: string[]; ink: Partial<Record<PrintPart, Box>> };
+
+/** Ink is measured on a small copy of each side: one pixel per this many design units. */
+const INK_UNITS_PER_PX = 4;
 
 function loadImage(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
@@ -68,79 +72,94 @@ function toCanvas(img: HTMLImageElement, opts: { maxSide?: number; removeBackgro
 
 const reducedMotion = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+/** The tee's outline on a side, as the canvas clip: anything off the tee is trimmed. */
+function teeClip(view: StudioView) {
+  const parts = viewLayout(view).parts.map((p) => new Polygon(p.outline.map((q) => ({ x: q.x, y: q.y })), { objectCaching: false }));
+  return new Group(parts, { absolutePositioned: true, objectCaching: false });
+}
+
 /**
- * The shirt editor. Each print area (front, back, both sleeves) is its own live Fabric canvas
- * working in design units (20 per cm: the front is 500 × 600, a sleeve 160 × 160), scaled to the
- * screen, with its own undo history. Keeping every area live lets the 3D view draw and edit any
- * of them without reloading scenes.
+ * The shirt editor. Each side of the tee (front, back) is one live Fabric canvas over the whole
+ * tee laid flat, sleeves included (see tee-pattern.ts), working in design units and scaled to the
+ * screen, with its own undo history. Layers can go anywhere; whatever is off the tee is trimmed.
+ * Keeping both sides live lets the 3D view draw and edit either without reloading scenes.
  */
 export class StudioEditor {
-  private side: StudioSide = "front";
-  private sides: Record<StudioSide, SideState>;
+  private view: StudioView = "front";
+  private views: Record<StudioView, ViewState>;
+  private size: string = REFERENCE_SIZE;
   private restoring = false;
   private drawing = false;
   private counter = 0;
   private revision = 0;
   private disposed = false;
-  private renderListeners = new Set<(side: StudioSide) => void>();
+  private renderListeners = new Set<(view: StudioView) => void>();
 
   constructor(
-    els: Record<StudioSide, HTMLCanvasElement>,
+    els: Record<StudioView, HTMLCanvasElement>,
     private readonly onChange: (s: EditorState) => void,
   ) {
-    this.sides = {} as Record<StudioSide, SideState>;
-    for (const side of STUDIO_SIDES) {
-      const canvas = new Canvas(els[side], { preserveObjectStacking: true, selection: false, uniformScaling: true });
-      const u = designUnits(side);
-      canvas.setDimensions(u);
+    this.views = {} as Record<StudioView, ViewState>;
+    for (const view of STUDIO_VIEWS) {
+      const l = viewLayout(view);
+      const canvas = new Canvas(els[view], { preserveObjectStacking: true, selection: false, uniformScaling: true, controlsAboveOverlay: true });
+      canvas.setDimensions({ width: l.width, height: l.height });
+      canvas.clipPath = teeClip(view);
       const empty = JSON.stringify(canvas.toObject());
-      this.sides[side] = { canvas, current: empty, past: [], future: [] };
+      this.views[view] = { canvas, current: empty, past: [], future: [], ink: {} };
 
-      const commit = () => !this.restoring && this.commit(side);
+      const commit = () => !this.restoring && this.commit(view);
       canvas.on("object:modified", commit);
       canvas.on("text:editing:exited", commit);
-      const emit = () => side === this.side && this.emit();
+      const emit = () => view === this.view && this.emit();
       canvas.on("selection:created", emit);
       canvas.on("selection:updated", emit);
       canvas.on("selection:cleared", emit);
       canvas.on("text:changed", emit);
-      // The 3D view redraws an area's print whenever its canvas paints (not for our own copies).
-      canvas.on("after:render", () => !this.drawing && this.renderListeners.forEach((l) => l(side)));
+      // The 3D view redraws a side whenever its canvas paints (not for our own copies).
+      canvas.on("after:render", () => !this.drawing && this.renderListeners.forEach((l) => l(view)));
     }
   }
 
   dispose() {
     this.disposed = true;
-    for (const s of STUDIO_SIDES) void this.sides[s].canvas.dispose();
+    for (const v of STUDIO_VIEWS) void this.views[v].canvas.dispose();
   }
 
   private get canvas() {
-    return this.sides[this.side].canvas;
+    return this.views[this.view].canvas;
   }
 
-  /** Fit an area's editor to `width` CSS pixels (height follows its print area). */
-  resize(side: StudioSide, width: number) {
-    const u = designUnits(side);
-    const zoom = width / u.width;
-    const c = this.sides[side].canvas;
-    c.setDimensions({ width, height: u.height * zoom });
+  /** Fit a side's editor to `width` CSS pixels (height follows the tee). */
+  resize(view: StudioView, width: number) {
+    const l = viewLayout(view);
+    const zoom = width / l.width;
+    const c = this.views[view].canvas;
+    c.setDimensions({ width, height: l.height * zoom });
     c.setZoom(zoom);
     c.requestRenderAll();
   }
 
-  private snapshot(side: StudioSide) {
-    return JSON.stringify(this.sides[side].canvas.toObject());
+  /** The tee size: prints are made for it, and pictures are checked for sharpness at it. */
+  setSize(size: string) {
+    if (size === this.size) return;
+    this.size = size;
+    this.emit();
   }
 
-  private objects(side = this.side) {
-    return this.sides[side].canvas.getObjects() as Tagged[];
+  private snapshot(view: StudioView) {
+    return JSON.stringify(this.views[view].canvas.toObject());
   }
 
-  /** A layer and the area it is on. */
-  private locate(id: string): { obj: Tagged; side: StudioSide } | null {
-    for (const side of STUDIO_SIDES) {
-      const obj = this.objects(side).find((o) => o.layerId === id);
-      if (obj) return { obj, side };
+  private objects(view = this.view) {
+    return this.views[view].canvas.getObjects() as Tagged[];
+  }
+
+  /** A layer and the side it is on. */
+  private locate(id: string): { obj: Tagged; view: StudioView } | null {
+    for (const view of STUDIO_VIEWS) {
+      const obj = this.objects(view).find((o) => o.layerId === id);
+      if (obj) return { obj, view };
     }
     return null;
   }
@@ -149,20 +168,45 @@ export class StudioEditor {
     return this.locate(id)?.obj;
   }
 
-  private commit(side: StudioSide = this.side) {
-    const s = this.sides[side];
-    const next = this.snapshot(side);
+  /** Where a side has ink, measured on a small copy (no selection outlines). */
+  private measure(view: StudioView) {
+    const s = this.views[view];
+    const l = viewLayout(view);
+    if (!s.canvas.getObjects().some((o) => o.visible !== false)) {
+      s.ink = {};
+      return;
+    }
+    const out = this.copyOf(view, Math.ceil(l.width / INK_UNITS_PER_PX));
+    const data = out.getContext("2d")!.getImageData(0, 0, out.width, out.height).data;
+    s.ink = measureInk(view, data, out.width, out.height, l.width / out.width);
+  }
+
+  /** A side drawn `width` px wide (transparent, trimmed to the tee, no selection outline). */
+  private copyOf(view: StudioView, width: number) {
+    const canvas = this.views[view].canvas;
+    this.drawing = true;
+    try {
+      return canvas.toCanvasElement(width / canvas.getWidth());
+    } finally {
+      this.drawing = false;
+    }
+  }
+
+  private commit(view: StudioView = this.view) {
+    const s = this.views[view];
+    const next = this.snapshot(view);
     if (next === s.current) return this.emit();
     s.past.push(s.current);
     if (s.past.length > HISTORY_LIMIT) s.past.shift();
     s.current = next;
     s.future = [];
     this.revision++;
+    this.measure(view);
     this.emit();
   }
 
   private emit() {
-    const s = this.sides[this.side];
+    const s = this.views[this.view];
     const active = this.canvas.getActiveObject() as Tagged | undefined;
     const layers = this.objects()
       .map((o): Layer => ({
@@ -171,28 +215,28 @@ export class StudioEditor {
         name: o.layerName ?? "",
         text: o instanceof IText ? o.text : undefined,
         visible: o.visible !== false,
-        lowRes: o instanceof FabricImage ? printDpi(o.scaleX ?? 1) < MIN_PRINT_DPI : false,
+        lowRes: o instanceof FabricImage ? teeDpi(Math.max(o.scaleX ?? 1, o.scaleY ?? 1), this.size) < MIN_PRINT_DPI : false,
         cutOut: o.cutOut === true,
       }))
       .reverse(); // top layer first, like the Figma layers list
-    const counts = Object.fromEntries(STUDIO_SIDES.map((side) => [side, this.objects(side).length])) as Record<StudioSide, number>;
+    const counts = Object.fromEntries(STUDIO_VIEWS.map((v) => [v, this.objects(v).length])) as Record<StudioView, number>;
     this.onChange({
-      side: this.side,
+      view: this.view,
       layers,
       selectedId: active?.layerId ?? null,
       canUndo: s.past.length > 0,
       canRedo: s.future.length > 0,
-      empty: STUDIO_SIDES.every((side) => counts[side] === 0),
-      printed: STUDIO_SIDES.filter((side) => this.objects(side).some((o) => o.visible !== false)),
+      empty: STUDIO_VIEWS.every((v) => counts[v] === 0),
+      printed: PRINT_PARTS.filter((p) => STUDIO_VIEWS.some((v) => this.views[v].ink[p])),
       counts,
       revision: this.revision,
     });
   }
 
-  private async restore(side: StudioSide, json: string) {
+  private async restore(view: StudioView, json: string) {
     // A scene can still be loading when the editor closes (React runs effects twice in development).
     if (this.disposed) return;
-    const canvas = this.sides[side].canvas;
+    const canvas = this.views[view].canvas;
     this.restoring = true;
     try {
       await canvas.loadFromJSON(json);
@@ -202,13 +246,16 @@ export class StudioEditor {
       throw err;
     }
     if (this.disposed) return;
+    // loadFromJSON replaces the canvas's clip with the saved one (none): put the tee back.
+    canvas.clipPath = teeClip(view);
     canvas.discardActiveObject();
     for (const o of canvas.getObjects()) o.set(CONTROL_STYLE);
     // Keep the canvas's own wording of the scene: a saved scene reads differently from a fresh
     // snapshot (property order, defaults), and the next commit would count that as a change.
-    this.sides[side].current = this.snapshot(side);
+    this.views[view].current = this.snapshot(view);
     this.restoring = false;
     canvas.requestRenderAll();
+    this.measure(view);
     this.emit();
   }
 
@@ -239,12 +286,20 @@ export class StudioEditor {
 
   async addImage(src: string, kind: LayerKind, name: string, opts: { removeBackground?: boolean; fraction?: number } = {}) {
     const img = await loadImage(src);
-    // Photos are capped at 2400 px: plenty for 300 DPI on most of the print area.
+    // Photos are capped at 2400 px: plenty for 300 DPI on most of the chest.
     const source = toCanvas(img, { maxSide: 2400, removeBackground: opts.removeBackground });
-    // Sleeves are small: a picture fills more of them.
-    const fraction = isSleeve(this.side) ? Math.max(0.8, opts.fraction ?? 0.7) : (opts.fraction ?? 0.7);
-    const place = placeImage(source.width, source.height, fraction, this.side);
-    const obj = new FabricImage(source, { left: place.left, top: place.top, originX: "left", originY: "top", scaleX: place.scale, scaleY: place.scale });
+    // New pictures go in the middle of the chest (or upper back); they can be moved anywhere.
+    const box = chestBox(this.view);
+    const fraction = opts.fraction ?? 0.7;
+    const scale = Math.min((box.width * fraction) / source.width, (box.height * fraction) / source.height);
+    const obj = new FabricImage(source, {
+      left: box.x + box.width / 2,
+      top: box.y + box.height / 2,
+      originX: "center",
+      originY: "center",
+      scaleX: scale,
+      scaleY: scale,
+    });
     return this.add(obj, kind, name);
   }
 
@@ -252,27 +307,25 @@ export class StudioEditor {
     const arabic = /[؀-ۿ]/.test(text);
     const fontFamily = arabic ? "Baloo Bhaijaan 2" : "Fredoka";
     await document.fonts.load(`700 64px "${fontFamily}"`).catch(() => undefined);
-    const u = designUnits(this.side);
-    const sleeve = isSleeve(this.side);
+    const box = chestBox(this.view);
     const obj = new IText(text, {
-      left: u.width / 2,
-      top: sleeve ? u.height / 2 : u.height * 0.78,
+      left: box.x + box.width / 2,
+      top: box.y + box.height * 0.78,
       originX: "center",
       originY: "center",
       fontFamily,
       fontWeight: 700,
-      fontSize: sleeve ? 34 : 72,
+      fontSize: 56,
       fill: color,
       stroke: "#000000",
-      strokeWidth: sleeve ? 2 : 4,
+      strokeWidth: 3,
       paintFirst: "stroke",
       textAlign: "center",
     });
-    // Long words on a sleeve: shrink to fit its width.
-    if (obj.width > u.width * 0.9) obj.scaleToWidth(u.width * 0.9);
+    // Long words: shrink to fit the chest.
+    if (obj.width > box.width) obj.scaleToWidth(box.width);
     return this.add(obj, "text", name);
   }
-
   /** Swap the picture of an image layer (after "Change it"), keeping its place and size. */
   async replaceImage(id: string, src: string) {
     const found = this.locate(id);
@@ -283,8 +336,8 @@ export class StudioEditor {
     const width = old.getScaledWidth();
     old.setElement(source);
     old.scaleToWidth(width);
-    this.sides[found.side].canvas.requestRenderAll();
-    this.commit(found.side);
+    this.views[found.view].canvas.requestRenderAll();
+    this.commit(found.view);
   }
 
   /** A picture layer's own picture (full size), e.g. to remove its background. */
@@ -302,8 +355,8 @@ export class StudioEditor {
     obj.setElement(picture);
     obj.scaleToWidth(width);
     obj.cutOut = true;
-    this.sides[found.side].canvas.requestRenderAll();
-    this.commit(found.side);
+    this.views[found.view].canvas.requestRenderAll();
+    this.commit(found.view);
     this.popIn(obj);
   }
 
@@ -325,7 +378,7 @@ export class StudioEditor {
   select(id: string) {
     const found = this.locate(id);
     if (!found) return;
-    if (found.side !== this.side) this.switchTo(found.side);
+    if (found.view !== this.view) this.switchTo(found.view);
     this.canvas.setActiveObject(found.obj);
     this.canvas.requestRenderAll();
     this.emit();
@@ -340,33 +393,33 @@ export class StudioEditor {
   toggleVisible(id: string) {
     const found = this.locate(id);
     if (!found) return;
-    const { obj, side } = found;
-    const canvas = this.sides[side].canvas;
+    const { obj, view } = found;
+    const canvas = this.views[view].canvas;
     obj.visible = obj.visible === false;
     if (!obj.visible && canvas.getActiveObject() === obj) canvas.discardActiveObject();
     canvas.requestRenderAll();
-    this.commit(side);
+    this.commit(view);
   }
 
   remove(id: string) {
     const found = this.locate(id);
     if (!found) return;
-    const canvas = this.sides[found.side].canvas;
+    const canvas = this.views[found.view].canvas;
     canvas.remove(found.obj);
     canvas.discardActiveObject();
     canvas.requestRenderAll();
-    this.commit(found.side);
+    this.commit(found.view);
   }
 
   /** Move a layer up (towards the front) or down in the stack. */
   move(id: string, dir: "up" | "down") {
     const found = this.locate(id);
     if (!found) return;
-    const canvas = this.sides[found.side].canvas;
+    const canvas = this.views[found.view].canvas;
     if (dir === "up") canvas.bringObjectForward(found.obj);
     else canvas.sendObjectBackwards(found.obj);
     canvas.requestRenderAll();
-    this.commit(found.side);
+    this.commit(found.view);
   }
 
   /** Change the selected text; history is saved when typing is done (on blur). */
@@ -388,37 +441,37 @@ export class StudioEditor {
   }
 
   async undo() {
-    const s = this.sides[this.side];
+    const s = this.views[this.view];
     const prev = s.past.pop();
     if (prev === undefined) return;
     s.future.push(s.current);
     s.current = prev;
     this.revision++;
-    await this.restore(this.side, prev);
+    await this.restore(this.view, prev);
   }
 
   async redo() {
-    const s = this.sides[this.side];
+    const s = this.views[this.view];
     const next = s.future.pop();
     if (next === undefined) return;
     s.past.push(s.current);
     s.current = next;
     this.revision++;
-    await this.restore(this.side, next);
+    await this.restore(this.view, next);
   }
 
-  private switchTo(side: StudioSide) {
-    // Save any text being typed on the area we leave.
-    this.commit(this.side);
+  private switchTo(view: StudioView) {
+    // Save any text being typed on the side we leave.
+    this.commit(this.view);
     this.canvas.discardActiveObject();
     this.canvas.requestRenderAll();
-    this.side = side;
+    this.view = view;
   }
 
-  /** Edit another print area. Every area stays live, so nothing is reloaded. */
-  setSide(side: StudioSide) {
-    if (side === this.side) return;
-    this.switchTo(side);
+  /** Edit the other side of the tee. Both stay live, so nothing is reloaded. */
+  setView(view: StudioView) {
+    if (view === this.view) return;
+    this.switchTo(view);
     this.emit();
   }
 
@@ -427,24 +480,26 @@ export class StudioEditor {
     return this.revision;
   }
 
-  /** Every area as a saved scene (pictures still inline), after saving any text being typed. */
-  scene(): Record<StudioSide, string> {
+  /** Both sides as saved scenes (pictures still inline), after saving any text being typed. */
+  scene(): Record<StudioView, string> {
     this.commit();
-    return Object.fromEntries(STUDIO_SIDES.map((s) => [s, this.sides[s].current])) as Record<StudioSide, string>;
+    return { front: this.views.front.current, back: this.views.back.current };
   }
 
-  /** Open a saved design: every area replaced, history cleared, front shown. */
-  async loadScene(scene: DesignScene) {
+  /** Open a saved design (old four-area designs are moved onto the whole tee): history cleared, front shown. */
+  async loadScene(saved: DesignScene, size: string) {
     this.canvas.discardActiveObject();
-    this.side = "front";
+    this.view = "front";
+    this.size = size;
     this.revision++;
-    for (const s of STUDIO_SIDES) {
-      const side = scene.sides[s];
+    const scene = toTeeScene(saved, size);
+    for (const v of STUDIO_VIEWS) {
+      const side = scene.sides[v];
       const json = JSON.stringify({ version: side?.version, objects: side?.objects ?? [] });
-      this.sides[s].past = [];
-      this.sides[s].future = [];
-      this.sides[s].current = json;
-      await this.restore(s, json);
+      this.views[v].past = [];
+      this.views[v].future = [];
+      this.views[v].current = json;
+      await this.restore(v, json);
     }
   }
 
@@ -457,36 +512,34 @@ export class StudioEditor {
     return true;
   }
 
-  // ——— For the 3D view ———
+  // ——— For the 3D view and saving ———
 
-  /** Called with the area whenever that area's canvas repaints. Returns an unsubscribe function. */
-  onRender(listener: (side: StudioSide) => void) {
+  /** Called with the side whenever its canvas repaints. Returns an unsubscribe function. */
+  onRender(listener: (view: StudioView) => void) {
     this.renderListeners.add(listener);
     return () => void this.renderListeners.delete(listener);
   }
 
+  /** Which side is being edited. */
+  currentView() {
+    return this.view;
+  }
+
   /**
-   * An area's print as a transparent canvas `width` px wide, for the 3D tee. The selected layer
-   * gets a dashed outline so it can be seen and moved on the tee.
+   * A side's art as a transparent canvas `width` px wide (null when it has none), for the 3D tee.
+   * The selected layer gets a dashed outline so it can be seen and moved on the tee.
    */
-  drawArea(side: StudioSide, width: number, outline = true): HTMLCanvasElement | null {
-    const canvas = this.sides[side].canvas;
-    const visible = canvas.getObjects().filter((o) => o.visible !== false);
+  drawView(view: StudioView, width: number, outline = true): HTMLCanvasElement | null {
+    const canvas = this.views[view].canvas;
+    if (!canvas.getObjects().some((o) => o.visible !== false)) return null;
     const active = canvas.getActiveObject();
-    if (visible.length === 0) return null;
-    this.drawing = true;
-    let out: HTMLCanvasElement;
-    try {
-      out = canvas.toCanvasElement(width / canvas.getWidth());
-    } finally {
-      this.drawing = false;
-    }
-    if (outline && active && side === this.side && active.visible !== false) {
-      const k = width / designUnits(side).width;
+    const out = this.copyOf(view, width);
+    if (outline && active && view === this.view && active.visible !== false) {
+      const k = width / viewLayout(view).width;
       const ctx = out.getContext("2d")!;
       const pts = active.getCoords();
       ctx.save();
-      ctx.lineWidth = Math.max(3, width / 160);
+      ctx.lineWidth = Math.max(3, width / 220);
       ctx.setLineDash([ctx.lineWidth * 3, ctx.lineWidth * 2]);
       for (const [color, offset] of [["#000000", 0], ["#98F800", ctx.lineWidth * 2.5]] as const) {
         ctx.strokeStyle = color;
@@ -501,16 +554,16 @@ export class StudioEditor {
     return out;
   }
 
-  /** The top visible layer under a point of an area (design units), if any. */
-  layerAt(side: StudioSide, x: number, y: number): string | null {
+  /** The top visible layer under a point of a side (design units), if any. */
+  layerAt(view: StudioView, x: number, y: number): string | null {
     const p = new Point(x, y);
-    const hit = [...this.objects(side)].reverse().find((o) => o.visible !== false && o.containsPoint(p));
+    const hit = [...this.objects(view)].reverse().find((o) => o.visible !== false && o.containsPoint(p));
     return hit?.layerId ?? null;
   }
 
-  /** Select a layer from the 3D view: its area becomes the one being edited. */
-  pick(side: StudioSide, id: string | null) {
-    if (side !== this.side) this.switchTo(side);
+  /** Select a layer from the 3D view (or none): its side becomes the one being edited. */
+  pick(view: StudioView, id: string | null) {
+    if (view !== this.view) this.switchTo(view);
     const obj = id ? this.find(id) : undefined;
     if (obj) this.canvas.setActiveObject(obj);
     else this.canvas.discardActiveObject();
@@ -539,9 +592,9 @@ export class StudioEditor {
     const obj = this.canvas.getActiveObject();
     if (!obj) return;
     const centre = obj.getCenterPoint();
-    const u = designUnits(this.side);
-    // Never bigger than twice the area, never smaller than a few millimetres.
-    const next = Math.min(Math.max((obj.scaleX ?? 1) * factor, 6 / obj.width), (u.width * 2) / obj.width);
+    const l = viewLayout(this.view);
+    // Never bigger than the whole tee, never smaller than a few millimetres.
+    const next = Math.min(Math.max((obj.scaleX ?? 1) * factor, 6 / obj.width), (l.width * 1.2) / obj.width);
     obj.set({ scaleX: next, scaleY: next * ((obj.scaleY ?? 1) / (obj.scaleX ?? 1)) });
     obj.setPositionByOrigin(centre, "center", "center");
     obj.setCoords();

@@ -1,7 +1,8 @@
 "use server";
 
+import { printPartsOf } from "@/lib/design";
+import { areasOf } from "@/lib/tee-pattern";
 import { checkoutSchema, fieldErrors, priceOrder, type CheckoutInput, type OrderDesign, type PricingVariant } from "@/lib/checkout";
-import { STUDIO_SIDES } from "@/lib/studio";
 import { createServiceClient } from "@/lib/supabase/server";
 import { createPaymobCheckout, paymobConfig } from "./paymob";
 import { notifyOrder } from "./order-notifications";
@@ -20,7 +21,7 @@ async function loadOrderDesigns(db: ReturnType<typeof createServiceClient>, ids:
   const mine = (data ?? []).filter(
     (d) => d.saved_at && d.color && d.size && ((userId && d.owner_id === userId) || (visitorId && d.visitor_id === visitorId)),
   );
-  return new Map(mine.map((d) => [d.id, { color: d.color, size: d.size, sides: STUDIO_SIDES.filter((s) => !!(d.print_paths as Record<string, string> | null)?.[s]) }]));
+  return new Map(mine.map((d) => [d.id, { color: d.color, size: d.size, sides: areasOf(printPartsOf(d.print_paths as Record<string, string> | null)) }]));
 }
 
 export type PlaceOrderResult =

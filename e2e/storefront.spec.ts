@@ -153,22 +153,22 @@ test.describe("Studio and fonts load fast", () => {
     await ctx.close();
   });
 
-  test("the editor starts and takes a text layer, on the front and on a sleeve", async ({ page }) => {
+  test("the editor covers the whole tee and takes a text layer on the front and the back", async ({ page }) => {
     await page.goto("/en/studio");
-    // One live canvas per print area: front, back and both sleeves.
-    await expect(page.locator(".upper-canvas")).toHaveCount(4);
+    // One live canvas per side of the tee: front and back, sleeves included.
+    await expect(page.locator(".upper-canvas")).toHaveCount(2);
+    await expect(page.getByText("Put things anywhere on the tee, sleeves too.", { exact: false })).toBeVisible();
     await page.getByRole("button", { name: "+ Text" }).click();
     await expect(page.getByRole("button", { name: /Undo/ })).toBeEnabled();
 
-    const areas = page.getByRole("group", { name: "Print areas" });
-    await expect(areas.getByRole("button", { name: /Front/ })).toContainText("1");
-    await areas.getByRole("button", { name: /Left sleeve/ }).click();
-    await expect(areas.getByRole("button", { name: /Left sleeve/ })).toHaveAttribute("aria-pressed", "true");
-    await expect(page.getByText("Print area · 8 × 8 cm").filter({ visible: true })).toHaveCount(1);
+    const sides = page.getByRole("group", { name: "Side of the tee" });
+    await expect(sides.getByRole("button", { name: /Front/ })).toContainText("1");
+    await sides.getByRole("button", { name: /Back/ }).click();
+    await expect(sides.getByRole("button", { name: /Back/ })).toHaveAttribute("aria-pressed", "true");
     await expect(page.getByRole("button", { name: /Undo/ })).toBeDisabled();
     await page.getByRole("button", { name: "+ Text" }).click();
-    await expect(areas.getByRole("button", { name: /Left sleeve/ })).toContainText("1");
-    await expect(page.getByRole("heading", { name: /Layers · Left sleeve/ })).toBeVisible();
+    await expect(sides.getByRole("button", { name: /Back/ })).toContainText("1");
+    await expect(page.getByRole("heading", { name: /Layers · Back/ })).toBeVisible();
   });
 
   test("Arabic pages preload the bold Arabic heading font, English pages don't", async ({ page }) => {

@@ -7,7 +7,8 @@ import { burst, flyToCart } from "@/components/motion/effects";
 import { customPrintPrice } from "@/lib/custom-tee";
 import { formatNumber } from "@/lib/price";
 import { colorToken, type TeeColor } from "@/lib/products";
-import { isSleeve, STICKERS, STUDIO_SIDES } from "@/lib/studio";
+import { STICKERS } from "@/lib/studio";
+import { areasOf, isSleevePart } from "@/lib/tee-pattern";
 import type { StudioStyle } from "@/server/ai/guard";
 import type { CustomTeeOffer } from "@/server/custom-tee";
 import type { EditableDesign } from "@/server/designs";
@@ -23,14 +24,14 @@ import { TeePanel } from "./TeePanel";
 type AiReply = { images?: { mimeType: string; data: string }[]; remaining?: number; reason?: string };
 
 const EMPTY: EditorState = {
-  side: "front",
+  view: "front",
   layers: [],
   selectedId: null,
   canUndo: false,
   canRedo: false,
   empty: true,
   printed: [],
-  counts: Object.fromEntries(STUDIO_SIDES.map((s) => [s, 0])) as EditorState["counts"],
+  counts: { front: 0, back: 0 },
   revision: 0,
 };
 
@@ -92,7 +93,8 @@ export function Studio({ aiAvailable, limit, signedIn, initial, loadFailed, offe
     (ed: StudioEditor) => {
       editor.current = ed;
       if (!initial) return;
-      void ed.loadScene(initial.scene).then(async () => {
+      ed.setSize(initial.size);
+      void ed.loadScene(initial.scene, initial.size).then(async () => {
         setOpened(true);
         // An unchanged reopened design is already saved: Add to cart uses it as it is.
         if (!initial.previewUrl) return;
@@ -109,6 +111,9 @@ export function Studio({ aiAvailable, limit, signedIn, initial, loadFailed, offe
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
   );
+
+  // Prints are made for the chosen size, and pictures are checked for sharpness at it.
+  useEffect(() => editor.current?.setSize(size), [size]);
 
   // Free the local preview picture when it's replaced or the Studio closes.
   useEffect(() => () => void (saved?.previewUrl.startsWith("blob:") && URL.revokeObjectURL(saved.previewUrl)), [saved]);
@@ -154,10 +159,10 @@ export function Studio({ aiAvailable, limit, signedIn, initial, loadFailed, offe
 
   // Custom tee for the chosen colour and size: the blank's stock and the price for the printed sides.
   const variant = offer?.variants.find((v) => v.color === color && v.size === size);
-  // Priced as the front alone until something is on the tee.
-  const areas = state.printed.length ? state.printed : (["front"] as const);
+  // Priced by where the ink is (body, back, each sleeve); as the front alone until something is on the tee.
+  const areas = state.printed.length ? areasOf(state.printed) : (["front"] as const);
   const print = offer ? customPrintPrice(areas, offer) : null;
-  const sleevesOff = !!offer?.onSale && offer.sleevePrice === null && areas.some(isSleeve);
+  const sleevesOff = !!offer?.onSale && offer.sleevePrice === null && state.printed.some(isSleevePart);
   const order: OrderOffer = {
     onSale: !!offer?.onSale && print !== null,
     noSleeves: sleevesOff,

@@ -1,10 +1,11 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { DesignReviewForm } from "@/components/admin/DesignReviewForm";
-import { activeOrders, canReview } from "@/lib/design-review";
+import { activeOrders, canReview, PART_LABELS } from "@/lib/design-review";
 import { statusLabel, whatsappLink } from "@/lib/order-events";
 import { colorToken } from "@/lib/products";
-import { MIN_PRINT_DPI, PRINT_AREAS_CM, PRINT_DPI, printPx, type StudioSide } from "@/lib/studio";
+import { MIN_PRINT_DPI, type StudioSide } from "@/lib/studio";
+import { placementPx, type Placement } from "@/lib/tee-pattern";
 import { getDesignForReview } from "@/server/design-review";
 import { getStaff } from "@/server/session";
 
@@ -14,8 +15,13 @@ const date = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: 
 const STATUS_LABELS = { draft: "Not ordered", design_check: "To check", approved: "Approved", rejected: "Needs changes" } as const;
 const STATUS_BG = { draft: "bg-mist", design_check: "bg-brand-yellow", approved: "bg-brand-lime", rejected: "bg-brand-pink text-paper" } as const;
 const KIND_LABELS = { ai: "AI art", text: "Text", sticker: "Sticker", photo: "Photo", unknown: "Layer" } as const;
-const SIDE_LABELS: Record<StudioSide, string> = { front: "Front", back: "Back", leftSleeve: "Left sleeve", rightSleeve: "Right sleeve" };
-const aspect = (side: StudioSide) => `${PRINT_AREAS_CM[side].width} / ${PRINT_AREAS_CM[side].height}`;
+const SIDE_LABELS: Record<StudioSide, string> = { ...PART_LABELS, back: "Back" };
+const cm = (n: number) => n.toLocaleString("en-GB", { maximumFractionDigits: 1 });
+/** Size and place of a print file, as the printer needs it. */
+function placementText(p: Placement) {
+  const px = placementPx(p);
+  return `${cm(p.width)} × ${cm(p.height)} cm · ${px.width} × ${px.height} px at ${p.dpi} DPI`;
+}
 /** Grey and white squares behind the print file, so transparent areas show. */
 const CHECKER = "bg-[conic-gradient(var(--color-line)_25%,var(--color-paper)_0_50%,var(--color-line)_0_75%,var(--color-paper)_0)] bg-[length:16px_16px]";
 
@@ -42,7 +48,7 @@ export default async function AdminDesignPage({ params }: Props) {
             Design for {orders.length ? orders.map((o) => `#${o.number}`).join(", ") : "no open order"}
           </h1>
           <p className="text-muted">
-            {statusLabel(design.color)} tee · {design.size} yrs · prints on the {design.sides.map((s) => SIDE_LABELS[s].toLowerCase()).join(", ")}
+            {statusLabel(design.color)} tee · {design.size} yrs · prints on the {design.parts.map((part) => PART_LABELS[part].toLowerCase()).join(", ")}
           </p>
         </div>
         <span className={`rounded-full border-2 border-ink px-3 py-1 font-extrabold ${STATUS_BG[design.status]}`}>{STATUS_LABELS[design.status]}</span>
@@ -53,17 +59,23 @@ export default async function AdminDesignPage({ params }: Props) {
           <section className={card}>
             <h2 className="font-display text-2xl font-bold">Print files</h2>
             <p className="text-sm text-muted">
-              Transparent PNGs at {PRINT_DPI} DPI: front and back {printPx("front").width} × {printPx("front").height} px = {PRINT_AREAS_CM.front.width} × {PRINT_AREAS_CM.front.height} cm,
-              sleeves {printPx("leftSleeve").width} × {printPx("leftSleeve").height} px = {PRINT_AREAS_CM.leftSleeve.width} × {PRINT_AREAS_CM.leftSleeve.height} cm. Shown on the tee colour.
+              Transparent PNGs, one per piece of the tee with ink, cut to the ink and made for the {design.size} yrs tee. Body prints are placed from the middle of
+              the neckline, sleeve prints from the top of the shoulder seam. Shown on the tee colour.
             </p>
             <div className="grid gap-4 sm:grid-cols-2">
               {design.printFiles.map((f) => (
-                <figure key={f.side} className="flex flex-col gap-2">
-                  <figcaption className="font-extrabold">{SIDE_LABELS[f.side]}</figcaption>
-                  <div className="overflow-hidden rounded-xl border-2 border-ink" style={{ background: colorToken(design.color), aspectRatio: aspect(f.side) }}>
+                <figure key={f.part} className="flex flex-col gap-2">
+                  <figcaption>
+                    <span className="font-extrabold">{PART_LABELS[f.part]}</span>
+                    <span className="block text-xs text-muted">
+                      {placementText(f.placement)}
+                      {f.part === "front" || f.part === "back" ? ` · top ${cm(f.placement.y)} cm below the neckline` : ""}
+                    </span>
+                  </figcaption>
+                  <div className="overflow-hidden rounded-xl border-2 border-ink" style={{ background: colorToken(design.color), aspectRatio: `${f.placement.width} / ${f.placement.height}` }}>
                     {f.viewUrl && (
                       // eslint-disable-next-line @next/next/no-img-element -- short-lived signed URL of a private file
-                      <img src={f.viewUrl} alt={`Print file, ${SIDE_LABELS[f.side].toLowerCase()}`} className="size-full object-contain" />
+                      <img src={f.viewUrl} alt={`Print file, ${PART_LABELS[f.part].toLowerCase()}`} className="size-full object-contain" />
                     )}
                   </div>
                   <div className="flex flex-wrap gap-3 text-sm">

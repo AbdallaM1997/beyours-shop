@@ -7,6 +7,7 @@ import {
   expiredDesigns,
   planDesignFiles,
   PRINT_BUCKET,
+  printPartsOf,
   resolveScene,
   UNFINISHED_KEEP_HOURS,
   UPLOADS_BUCKET,
@@ -17,7 +18,7 @@ import {
 } from "@/lib/design";
 import { readPngSize } from "@/lib/png";
 import type { TeeColor } from "@/lib/products";
-import { printPx, STUDIO_SIDES, type StudioSide } from "@/lib/studio";
+import { placementPx, type PrintPart } from "@/lib/tee-pattern";
 import { createServiceClient } from "@/lib/supabase/server";
 import { getUser } from "@/server/session";
 import { currentVisitorId, type Who } from "@/server/visitor";
@@ -30,8 +31,8 @@ type Owner = { owner_id: string | null; visitor_id: string | null };
 const ownedBy = (row: Owner, who: { userId: string | null; visitorId: string | null }) =>
   (!!row.owner_id && row.owner_id === who.userId) || (!!row.visitor_id && row.visitor_id === who.visitorId);
 
-export type StartInput = { color: TeeColor; size: string; printSides: StudioSide[]; assets: AssetType[] };
-export type SignedUpload = { bucket: string; path: string; token: string; role: FileRole; side?: StudioSide; index?: number };
+export type StartInput = { color: TeeColor; size: string; printParts: PrintPart[]; assets: AssetType[] };
+export type SignedUpload = { bucket: string; path: string; token: string; role: FileRole; part?: PrintPart; index?: number };
 export type StartResult = { ok: true; id: string; uploads: SignedUpload[] } | { ok: false; reason: "rate_limited" | "error" };
 
 /**
@@ -49,7 +50,7 @@ export async function startDesign(who: Who, input: StartInput): Promise<StartRes
   if ((mine.count ?? 0) >= DAILY_SAVE_LIMIT || (ip.count ?? 0) >= DAILY_SAVE_IP_LIMIT) return { ok: false, reason: "rate_limited" };
 
   const id = randomUUID();
-  const files = planDesignFiles(id, input.printSides, input.assets);
+  const files = planDesignFiles(id, input.printParts, input.assets);
   const { error } = await db.from("designs").insert({
     id,
     owner_id: who.userId,
@@ -58,7 +59,7 @@ export async function startDesign(who: Who, input: StartInput): Promise<StartRes
     color: input.color,
     size: input.size,
     canvas_json: {},
-    print_paths: Object.fromEntries(files.filter((f) => f.role === "print").map((f) => [f.side, f.path])),
+    print_paths: Object.fromEntries(files.filter((f) => f.role === "print").map((f) => [f.part, f.path])),
     preview_path: files.find((f) => f.role === "preview")!.path,
     asset_paths: files.filter((f) => f.role === "asset").map((f) => f.path),
   });
@@ -77,7 +78,7 @@ export async function startDesign(who: Who, input: StartInput): Promise<StartRes
   return {
     ok: true,
     id,
-    uploads: files.map((f, n) => ({ bucket: f.bucket, path: f.path, token: signed[n].data!.token, role: f.role, side: f.side, index: f.index })),
+    uploads: files.map((f, n) => ({ bucket: f.bucket, path: f.path, token: signed[n].data!.token, role: f.role, part: f.part, index: f.index })),
   };
 }
 
@@ -120,22 +121,23 @@ async function storedSizes(bucket: string, folder: string): Promise<Map<string, 
 export type FinishResult = { ok: true } | { ok: false; reason: SceneProblem | "not_found" | "missing_file" | "bad_print" };
 
 /**
- * Step 2 of saving: check that every planned file arrived and the print files are exactly
- * their area's size (front / back 2953 × 3543, sleeves 945 × 945), check the scene, then mark the design saved.
+ * Step 2 of saving: check the scene (a print placement on its part for every print file), that
+ * every planned file arrived and that each print file is exactly its placement's size in pixels,
+ * then mark the design saved.
  */
 export async function finishDesign(who: Who, id: string, rawScene: unknown): Promise<FinishResult> {
   const db = createServiceClient();
   const { data: row } = await db
     .from("designs")
-    .select("id, owner_id, visitor_id, saved_at, print_paths, preview_path, asset_paths")
+    .select("id, owner_id, visitor_id, saved_at, size, print_paths, preview_path, asset_paths")
     .eq("id", id)
     .maybeSingle();
   if (!row || row.saved_at || !ownedBy(row, who)) return { ok: false, reason: "not_found" };
 
-  const printPaths = (row.print_paths ?? {}) as Partial<Record<StudioSide, string>>;
-  const printSides = STUDIO_SIDES.filter((s) => printPaths[s]);
+  const printPaths = (row.print_paths ?? {}) as Partial<Record<PrintPart, string>>;
+  const printParts = printPartsOf(printPaths);
   const assets: string[] = row.asset_paths ?? [];
-  const check = checkScene(rawScene, assets.length, printSides);
+  const check = checkScene(rawScene, assets.length, printParts, row.size);
   if (!check.ok) return { ok: false, reason: check.problem };
 
   const [prints, uploads, assetFiles] = await Promise.all([
@@ -145,13 +147,13 @@ export async function finishDesign(who: Who, id: string, rawScene: unknown): Pro
   ]);
   const present = (m: Map<string, number>, path: string) => (m.get(path) ?? 0) > 0;
   const allThere =
-    printSides.every((s) => present(prints, printPaths[s]!)) && present(uploads, row.preview_path) && assets.every((p) => present(assetFiles, p));
+    printParts.every((p) => present(prints, printPaths[p]!)) && present(uploads, row.preview_path) && assets.every((p) => present(assetFiles, p));
   if (!allThere) return { ok: false, reason: "missing_file" };
 
-  for (const s of printSides) {
-    const head = await readHead(PRINT_BUCKET, printPaths[s]!);
+  for (const p of printParts) {
+    const head = await readHead(PRINT_BUCKET, printPaths[p]!);
     const size = head && readPngSize(head);
-    const want = printPx(s);
+    const want = placementPx(check.scene.prints![p]!);
     if (!size || size.width !== want.width || size.height !== want.height) return { ok: false, reason: "bad_print" };
   }
 

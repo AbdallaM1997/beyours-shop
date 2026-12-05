@@ -2,49 +2,25 @@ import { describe, expect, it } from "vitest";
 import { checkCost, imageCost, roundCost } from "@/lib/ai-cost";
 import { formatNumber } from "@/lib/price";
 import { CLEAN_BORDER_SHARE, lightBorderShare, maskCoverage, maskToAlpha, removeLightBackground, removePlainBackground } from "@/lib/remove-background";
-import { cmToPx, DESIGN_UNITS, designUnits, placeImage, PRINT_MULTIPLIER, PRINT_PX, printAreaStyle, printDpi, printPx, STUDIO_SIDES } from "@/lib/studio";
+import { cmToPx, PRINT_MULTIPLIER, printDpi, STUDIO_SIDES } from "@/lib/studio";
 import { buildEditPrompt, buildPhotoPrompt, DAILY_IP_LIMIT, isOverDailyLimit } from "@/server/ai/guard";
 
-describe("Studio print geometry", () => {
-  it("makes the 25 × 30 cm print area 2953 × 3543 px at 300 DPI", () => {
+describe("Old four-area designs", () => {
+  it("printed the 25 × 30 cm area at 2953 × 3543 px, 300 DPI", () => {
     expect(cmToPx(25)).toBe(2953);
     expect(cmToPx(30)).toBe(3543);
-    expect(PRINT_PX).toEqual({ width: 2953, height: 3543 });
-    // The editor scene scales to the print file without stretching.
-    expect(DESIGN_UNITS.height * PRINT_MULTIPLIER).toBeCloseTo(3543, -1);
-  });
-
-  it("places a new image centred inside the given share of the print area", () => {
-    const wide = placeImage(1000, 500, 0.5);
-    expect(wide.scale).toBe(0.25);
-    expect(wide.left).toBe(125);
-    expect(wide.top).toBe(237.5);
-
-    const tall = placeImage(100, 1000, 0.7);
-    expect(tall.scale).toBeCloseTo(0.42);
-    expect(tall.top).toBeCloseTo(90);
+    expect(500 * PRINT_MULTIPLIER).toBeCloseTo(2953, 0);
   });
 
   it("works out the print resolution of a scaled image", () => {
     // A 2953 px wide image filling the print width prints at 300 DPI.
-    expect(printDpi(DESIGN_UNITS.width / 2953)).toBe(300);
+    expect(printDpi(500 / 2953)).toBe(300);
     // A 512 px option stretched over the full width is far too soft to print.
-    expect(printDpi(DESIGN_UNITS.width / 512)).toBeLessThan(120);
+    expect(printDpi(500 / 512)).toBeLessThan(120);
   });
 
-  it("overlays the print area on the tee drawing in percentages", () => {
-    expect(printAreaStyle()).toEqual({ left: "29.250%", top: "25.952%", width: "41.500%", height: "47.619%" });
-    expect(printAreaStyle("leftSleeve")).toEqual({ left: "31.250%", top: "28.571%", width: "37.500%", height: "35.714%" });
-  });
-
-  it("has four print areas: 8 × 8 cm sleeves next to the 25 × 30 cm front and back", () => {
+  it("are priced by the same four areas", () => {
     expect(STUDIO_SIDES).toEqual(["front", "back", "leftSleeve", "rightSleeve"]);
-    expect(designUnits("back")).toEqual(DESIGN_UNITS);
-    expect(designUnits("rightSleeve")).toEqual({ width: 160, height: 160 });
-    expect(printPx("leftSleeve")).toEqual({ width: 945, height: 945 });
-    // One scale for every area: a sleeve's scene fills its print file.
-    expect(designUnits("leftSleeve").width * PRINT_MULTIPLIER).toBeCloseTo(945, 0);
-    expect(placeImage(100, 100, 0.5, "leftSleeve")).toEqual({ scale: 0.8, left: 40, top: 40 });
   });
 });
 

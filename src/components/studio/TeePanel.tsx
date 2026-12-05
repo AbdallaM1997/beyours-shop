@@ -34,7 +34,7 @@ const iconButton = "flex size-7 items-center justify-center rounded-full text-sm
 export function TeePanel(p: Props) {
   const t = useTranslations("studio.tee");
   const tc = useTranslations("product.colors");
-  const side = useTranslations("studio.canvas")(p.state.side);
+  const side = useTranslations("studio.canvas")(p.state.view);
   const locale = useLocale() as "en" | "ar";
   const [stickers, setStickers] = useState(false);
   const photoId = useId();

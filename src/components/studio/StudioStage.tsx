@@ -3,10 +3,9 @@
 import dynamic from "next/dynamic";
 import { useLocale, useTranslations } from "next-intl";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { SleeveShape, TeeShape } from "@/components/ui/TeeShape";
 import { cn } from "@/lib/cn";
 import { formatNumber } from "@/lib/price";
-import { isSleeve, PRINT_AREAS_CM, printAreaStyle, STUDIO_SIDES, type StudioSide } from "@/lib/studio";
+import { chestBox, STUDIO_VIEWS, viewLayout, type Pt, type StudioView } from "@/lib/tee-pattern";
 import { reducedMotion } from "@/components/motion/effects";
 import type { EditorState, StudioEditor } from "./editor";
 import type { Lighting } from "./TeeScene";
@@ -32,30 +31,56 @@ type Props = {
 
 const toolButton = "rounded-full px-3 py-1.5 text-sm font-bold transition-transform duration-200 ease-bouncy active:scale-90 disabled:opacity-40";
 
-/** Little pictures for the area tabs: where on the tee each area is. */
-function AreaIcon({ side }: { side: StudioSide }) {
-  const mark = { front: "M10 9h8v9h-8z", back: "M10 9h8v9h-8z", leftSleeve: "M21 6l4 3-2 3z", rightSleeve: "M7 6l-4 3 2 3z" }[side];
+const points = (pts: readonly Pt[]) => pts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
+
+/** The tee laid flat (front or back), drawn from the 3D tee's sewing pattern so 2D, 3D and print agree. */
+function FlatTee({ view, color }: { view: StudioView; color: string }) {
+  const l = viewLayout(view);
+  // The body first, so the sleeves' seams draw over it.
+  const parts = [...l.parts].reverse();
   return (
-    <svg viewBox="0 0 28 24" className="h-4 w-5 shrink-0" aria-hidden="true">
-      <path d="M9 3l2-1q3 3 6 0l2 1 7 4-3 5-3-1.5V22H9V10.5L6 12 3 7z" fill="currentColor" fillOpacity="0.15" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
-      {side === "back" ? <path d="M11.5 2.5q2.5 1.5 5 0" stroke="currentColor" strokeWidth="1.5" fill="none" /> : null}
-      <path d={mark} fill="var(--color-brand-pink)" stroke="currentColor" strokeWidth="1" />
+    <svg viewBox={`0 0 ${l.width.toFixed(1)} ${l.height.toFixed(1)}`} className="w-full drop-shadow-[6px_6px_0_rgba(0,0,0,0.12)]" aria-hidden="true">
+      {parts.map((p) => (
+        <polygon key={p.part} points={points(p.outline)} fill={color} stroke="#000" strokeWidth={6} strokeLinejoin="round" />
+      ))}
+      {/* The collar rib along the neckline. */}
+      <polyline points={points(l.neck)} fill="none" stroke="#000" strokeWidth={6} strokeLinejoin="round" />
+      <polyline points={points(l.neck.map((p) => ({ x: p.x, y: p.y + 14 })))} fill="none" stroke="#000" strokeOpacity={0.35} strokeWidth={3} strokeLinejoin="round" />
     </svg>
   );
 }
 
+/** Little pictures for the Front / Back switch. */
+function SideIcon({ view }: { view: StudioView }) {
+  return (
+    <svg viewBox="0 0 28 24" className="h-4 w-5 shrink-0" aria-hidden="true">
+      <path d="M9 3l2-1q3 3 6 0l2 1 7 4-3 5-3-1.5V22H9V10.5L6 12 3 7z" fill="currentColor" fillOpacity="0.15" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
+      {view === "back" ? <path d="M11.5 2.5q2.5 1.5 5 0" stroke="currentColor" strokeWidth="1.5" fill="none" /> : <path d="M11 2q3 4 6 0" stroke="currentColor" strokeWidth="1.5" fill="none" />}
+    </svg>
+  );
+}
+
+/** Where the "add something" hint goes on a side: over the chest, as CSS percentages. */
+function hintStyle(view: StudioView) {
+  const l = viewLayout(view);
+  const b = chestBox(view);
+  const pct = (v: number, of: number) => `${((v / of) * 100).toFixed(2)}%`;
+  return { left: pct(b.x, l.width), top: pct(b.y, l.height), width: pct(b.width, l.width), height: pct(b.height * 0.6, l.height) };
+}
+
 /**
- * The tee with the editor laid over the chosen print area, the area tabs and the toolbar above it
- * (Figma frame 03, centre). Each area (front, back, both sleeves) has its own canvas; only the one
- * being edited shows. The 3D view (frame 03b) replaces the flat drawing and can edit every area;
+ * The tee laid flat with the editor over all of it, the Front / Back switch and the toolbar above
+ * it (Figma frame 03, centre). There are no print-area boxes: layers go anywhere on the tee,
+ * sleeves included, and anything off the tee is trimmed. Each side has its own canvas; only the one
+ * being edited shows. The 3D view (frame 03b) replaces the flat drawing and can edit both sides;
  * the canvases stay mounted, hidden, so nothing is lost.
  */
 export function StudioStage({ color, state, onReady, onChange }: Props) {
   const t = useTranslations("studio.canvas");
   const tStudio = useTranslations("studio");
   const locale = useLocale();
-  const canvasEls = useRef<Partial<Record<StudioSide, HTMLCanvasElement | null>>>({});
-  const areaEls = useRef<Partial<Record<StudioSide, HTMLDivElement | null>>>({});
+  const canvasEls = useRef<Partial<Record<StudioView, HTMLCanvasElement | null>>>({});
+  const areaEls = useRef<Partial<Record<StudioView, HTMLDivElement | null>>>({});
   const stage = useRef<HTMLDivElement>(null);
   const editor = useRef<StudioEditor | null>(null);
   const changeRef = useRef(onChange);
@@ -79,20 +104,20 @@ export function StudioStage({ color, state, onReady, onChange }: Props) {
     };
     void import("./editor").then(({ StudioEditor }) => {
       const els = canvasEls.current;
-      if (cancelled || STUDIO_SIDES.some((s) => !els[s])) return;
-      ed = new StudioEditor(els as Record<StudioSide, HTMLCanvasElement>, (s) => changeRef.current(s));
+      if (cancelled || STUDIO_VIEWS.some((v) => !els[v])) return;
+      ed = new StudioEditor(els as Record<StudioView, HTMLCanvasElement>, (s) => changeRef.current(s));
       editor.current = ed;
       onReady(ed);
-      // Hidden areas (and the whole stage in 3D) have no width: they are fitted when shown.
+      // A hidden side (and the whole stage in 3D) has no width: it is fitted when shown.
       const fit = () => {
-        for (const s of STUDIO_SIDES) {
-          const w = areaEls.current[s]?.clientWidth;
-          if (w) ed?.resize(s, w);
+        for (const v of STUDIO_VIEWS) {
+          const w = areaEls.current[v]?.clientWidth;
+          if (w) ed?.resize(v, w);
         }
       };
       fit();
       ro = new ResizeObserver(fit);
-      for (const s of STUDIO_SIDES) if (areaEls.current[s]) ro.observe(areaEls.current[s]!);
+      for (const v of STUDIO_VIEWS) if (areaEls.current[v]) ro.observe(areaEls.current[v]!);
       window.addEventListener("keydown", onKey);
       setReady(true);
     });
@@ -107,7 +132,7 @@ export function StudioStage({ color, state, onReady, onChange }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // A little flip when another area opens in 2D.
+  // A little flip when the other side opens in 2D.
   const firstSide = useRef(true);
   useEffect(() => {
     if (firstSide.current) {
@@ -123,10 +148,7 @@ export function StudioStage({ color, state, onReady, onChange }: Props) {
       ],
       { duration: 480, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
     );
-  }, [state.side, view]);
-
-  const sideName = t(state.side);
-  const size = PRINT_AREAS_CM[state.side];
+  }, [state.view, view]);
 
   return (
     <div className="flex flex-col items-center gap-4" aria-busy={!ready}>
@@ -166,23 +188,23 @@ export function StudioStage({ color, state, onReady, onChange }: Props) {
         )}
       </div>
 
-      <div role="group" aria-label={t("areas")} className="flex flex-wrap justify-center gap-1.5">
-        {STUDIO_SIDES.map((s) => (
+      <div role="group" aria-label={t("sides")} className="flex flex-wrap justify-center gap-1.5">
+        {STUDIO_VIEWS.map((v) => (
           <button
-            key={s}
+            key={v}
             type="button"
-            aria-pressed={state.side === s}
-            onClick={() => editor.current?.setSide(s)}
+            aria-pressed={state.view === v}
+            onClick={() => editor.current?.setView(v)}
             className={cn(
-              "inline-flex items-center gap-1.5 rounded-full border-2 border-ink px-3 py-1 text-sm font-bold transition-transform duration-300 ease-bouncy",
-              state.side === s ? "-rotate-2 scale-105 bg-ink text-paper shadow-[3px_3px_0_var(--color-brand-pink)]" : "bg-paper hover:-translate-y-0.5",
+              "inline-flex items-center gap-1.5 rounded-full border-2 border-ink px-4 py-1 text-sm font-bold transition-transform duration-300 ease-bouncy",
+              state.view === v ? "-rotate-2 scale-105 bg-ink text-paper shadow-[3px_3px_0_var(--color-brand-pink)]" : "bg-paper hover:-translate-y-0.5",
             )}
           >
-            <AreaIcon side={s} />
-            {t(s)}
-            {state.counts[s] > 0 && (
-              <span key={state.counts[s]} className="grid h-5 min-w-5 animate-pop-in place-items-center rounded-full bg-brand-pink px-1 text-[11px] text-paper">
-                {formatNumber(state.counts[s], locale)}
+            <SideIcon view={v} />
+            {t(v)}
+            {state.counts[v] > 0 && (
+              <span key={state.counts[v]} className="grid h-5 min-w-5 animate-pop-in place-items-center rounded-full bg-brand-pink px-1 text-[11px] text-paper">
+                {formatNumber(state.counts[v], locale)}
               </span>
             )}
           </button>
@@ -191,21 +213,13 @@ export function StudioStage({ color, state, onReady, onChange }: Props) {
 
       {view === "3d" && <Tee3D color={color} getEditor={getEditor} state={state} lighting={lighting} />}
 
-      {/* The tee is a picture; the print area is never mirrored in Arabic. */}
+      {/* The tee is a picture: never mirrored in Arabic. */}
       <div ref={stage} dir="ltr" className={cn("relative w-full max-w-[520px]", view === "3d" && "hidden")}>
-        {STUDIO_SIDES.map((s) => (
-          <div key={s} className={cn("relative w-full", s !== state.side && "hidden")}>
-            {isSleeve(s) ? (
-              <SleeveShape color={color} mirrored={s === "rightSleeve"} className="w-full drop-shadow-[6px_6px_0_rgba(0,0,0,0.12)]" />
-            ) : (
-              <TeeShape color={color} back={s === "back"} className="w-full drop-shadow-[6px_6px_0_rgba(0,0,0,0.12)]" />
-            )}
-            <div ref={(el) => void (areaEls.current[s] = el)} className="absolute" style={printAreaStyle(s)}>
-              <span dir="auto" className="pointer-events-none absolute -top-5 start-0 whitespace-nowrap text-[11px] font-bold text-paper mix-blend-difference">
-                {t("printArea", { width: formatNumber(PRINT_AREAS_CM[s].width, locale), height: formatNumber(PRINT_AREAS_CM[s].height, locale) })}
-              </span>
-              <div className="pointer-events-none absolute inset-0 rounded-sm border-2 border-dashed border-paper/90 mix-blend-difference" aria-hidden="true" />
-              <canvas ref={(el) => void (canvasEls.current[s] = el)} aria-label={t("editor", { side: t(s) })} />
+        {STUDIO_VIEWS.map((v) => (
+          <div key={v} className={cn("relative w-full", v !== state.view && "hidden")}>
+            <FlatTee view={v} color={color} />
+            <div ref={(el) => void (areaEls.current[v] = el)} className="absolute inset-0">
+              <canvas ref={(el) => void (canvasEls.current[v] = el)} aria-label={t("editor", { side: t(v) })} />
             </div>
           </div>
         ))}
@@ -214,15 +228,20 @@ export function StudioStage({ color, state, onReady, onChange }: Props) {
             dir="auto"
             role={ready ? undefined : "status"}
             className={cn("pointer-events-none absolute flex items-center justify-center p-3 text-center text-xs font-bold text-paper mix-blend-difference", !ready && "animate-pulse")}
-            style={printAreaStyle(state.side)}
+            style={hintStyle(state.view)}
           >
-            {ready ? (isSleeve(state.side) ? t("emptySleeve") : t("empty")) : tStudio("loading")}
+            {ready ? t("empty") : tStudio("loading")}
           </p>
         )}
         <span className="sr-only" aria-live="polite">
-          {t("editing", { side: sideName, width: size.width, height: size.height })}
+          {t("editing", { side: t(state.view) })}
         </span>
       </div>
+
+      <p dir="auto" className="-mt-2 text-center text-xs font-bold text-muted">
+        <span aria-hidden="true">✨ </span>
+        {t("anywhere")}
+      </p>
 
       <p className="rounded-full border-2 border-line bg-paper px-4 py-1.5 text-center text-xs font-bold">
         <span aria-hidden="true">🛡️ </span>

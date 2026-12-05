@@ -1,12 +1,24 @@
-import { FabricImage, StaticCanvas } from "fabric";
-import { TEE_COLLAR, TEE_PATH } from "@/components/ui/TeeShape";
-import { printSidesOf, type AssetType, type DesignScene, type SceneObject, type SideScene } from "@/lib/design";
+import { FabricImage, StaticCanvas, type TMat2D } from "fabric";
+import type { AssetType, DesignScene, SceneObject, SideScene } from "@/lib/design";
 import { setPngDpi } from "@/lib/png";
-import { PRINT_AREA_ON_TEE, PRINT_DPI, PRINT_MULTIPLIER, printPx, STUDIO_SIDES, TEE_VIEWBOX, type StudioSide } from "@/lib/studio";
+import {
+  apply,
+  measureInk,
+  placementFor,
+  placementPx,
+  printTransform,
+  STUDIO_VIEWS,
+  viewLayout,
+  type Mat,
+  type Placement,
+  type PrintPart,
+  type Pt,
+  type StudioView,
+} from "@/lib/tee-pattern";
 import { resolveColor } from "./color";
 
 export type ExportedDesign = {
-  prints: Partial<Record<StudioSide, Blob>>;
+  prints: Partial<Record<PrintPart, Blob>>;
   assets: { type: AssetType; blob: Blob }[];
   preview: Blob;
   /** Scene with every picture as "asset:<n>", as stored in designs.canvas_json. */
@@ -17,15 +29,6 @@ const PREVIEW_WIDTH = 600;
 
 function toBlob(canvas: HTMLCanvasElement, type: string, quality?: number): Promise<Blob> {
   return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("Couldn't encode the image"))), type, quality));
-}
-
-function loadImage(src: string): Promise<HTMLImageElement> {
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    img.onload = () => resolve(img);
-    img.onerror = () => reject(new Error("Couldn't draw the tee"));
-    img.src = src;
-  });
 }
 
 /** A layer picture at its own resolution: photos as JPEG (smaller), drawings and stickers as PNG (transparency). */
@@ -42,75 +45,80 @@ async function encodeAsset(el: HTMLImageElement | HTMLCanvasElement, type: Asset
   return toBlob(c, `image/${type}`, type === "jpeg" ? 0.92 : undefined);
 }
 
-/** Where each sleeve's print lands on the flat TeeShape drawing for the preview: centre, width, tilt. */
-const SLEEVES_ON_TEE: Record<"leftSleeve" | "rightSleeve", { x: number; y: number; size: number; angle: number }> = {
-  // The wearer's left sleeve is on the right of the drawing (the tee faces you).
-  leftSleeve: { x: 338, y: 92, size: 44, angle: 26 },
-  rightSleeve: { x: 62, y: 92, size: 44, angle: -26 },
-};
+/** Ink is found on a copy of each side with one pixel per this many design units (as in the editor). */
+const INK_UNITS_PER_PX = 4;
+
+function polygonPath(ctx: CanvasRenderingContext2D, pts: readonly Pt[]) {
+  ctx.moveTo(pts[0].x, pts[0].y);
+  for (const p of pts.slice(1)) ctx.lineTo(p.x, p.y);
+  ctx.closePath();
+}
+
+/** Draw a side's scene through a transform (design units → pixels) on a canvas `width` × `height`. */
+function render(canvas: StaticCanvas, width: number, height: number, m: Mat) {
+  canvas.setDimensions({ width, height });
+  canvas.setViewportTransform([...m] as TMat2D);
+  canvas.renderAll();
+  return canvas.getElement();
+}
 
 /**
- * The tee in its colour with the front print (or the back, when only the back prints) and any
- * sleeve prints on the sleeves, as a small JPEG.
+ * The flat tee in its colour with the front's art (or the back's, when only the back prints), as a
+ * small JPEG for the cart, the account page and the team.
  */
-async function drawPreview(prints: Partial<Record<StudioSide, HTMLCanvasElement>>, teeColor: string): Promise<Blob> {
-  const scale = PREVIEW_WIDTH / TEE_VIEWBOX.width;
+async function drawPreview(view: StudioView, art: HTMLCanvasElement, teeColor: string): Promise<Blob> {
+  const l = viewLayout(view);
+  const k = PREVIEW_WIDTH / l.width;
   const c = document.createElement("canvas");
   c.width = PREVIEW_WIDTH;
-  c.height = Math.round(TEE_VIEWBOX.height * scale);
+  c.height = Math.round(l.height * k);
   const ctx = c.getContext("2d")!;
   ctx.fillStyle = resolveColor("var(--color-mist)");
   ctx.fillRect(0, 0, c.width, c.height);
-  const svg =
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${TEE_VIEWBOX.width} ${TEE_VIEWBOX.height}">` +
-    `<path d="${TEE_PATH}" fill="${resolveColor(teeColor)}" stroke="#000" stroke-width="6" stroke-linejoin="round"/>` +
-    `<path d="${TEE_COLLAR}" fill="none" stroke="#000" stroke-width="5"/></svg>`;
-  ctx.drawImage(await loadImage(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`), 0, 0, c.width, c.height);
-  const body = prints.front ?? prints.back;
-  if (body) {
-    const a = PRINT_AREA_ON_TEE;
-    ctx.drawImage(body, a.x * scale, a.y * scale, a.width * scale, a.height * scale);
-  }
-  for (const side of ["leftSleeve", "rightSleeve"] as const) {
-    const print = prints[side];
-    if (!print) continue;
-    const s = SLEEVES_ON_TEE[side];
-    ctx.save();
-    ctx.translate(s.x * scale, s.y * scale);
-    ctx.rotate((s.angle * Math.PI) / 180);
-    ctx.drawImage(print, (-s.size / 2) * scale, (-s.size / 2) * scale, s.size * scale, s.size * scale);
-    ctx.restore();
+  ctx.scale(k, k);
+  ctx.beginPath();
+  for (const p of l.parts) polygonPath(ctx, p.outline);
+  ctx.fillStyle = resolveColor(teeColor);
+  ctx.fill("nonzero");
+  ctx.save();
+  ctx.clip("nonzero");
+  ctx.drawImage(art, 0, 0, l.width, l.height);
+  ctx.restore();
+  ctx.lineJoin = "round";
+  ctx.lineWidth = 5;
+  ctx.strokeStyle = "#000";
+  for (const p of l.parts) {
+    ctx.beginPath();
+    polygonPath(ctx, p.outline);
+    ctx.stroke();
   }
   return toBlob(c, "image/jpeg", 0.85);
 }
 
 /**
- * Everything a saved design needs, made in the browser from the editor's scenes: a transparent
- * 300 DPI PNG per printed area (front / back 2953 × 3543 for 25 × 30 cm, sleeves 945 × 945 for
- * 8 × 8 cm), the layer pictures, a preview and the scene with picture references. Areas are drawn
- * one at a time to keep memory down on phones.
+ * Everything a saved design needs, made in the browser from the editor's two sides: a transparent
+ * PNG for each print part with ink (cropped to the ink, trimmed to the fabric piece, at 300 DPI, or
+ * less for very big prints, for the chosen tee size), the layer pictures, a preview and the scene
+ * with picture references and print placements. Parts are drawn one at a time to keep memory down on phones.
  */
-export async function exportDesign(scenes: Record<StudioSide, string>, teeColor: string): Promise<ExportedDesign> {
-  const parsed = Object.fromEntries(STUDIO_SIDES.map((s) => [s, JSON.parse(scenes[s]) as SideScene])) as Record<StudioSide, SideScene>;
-  const printSides = printSidesOf({ sides: parsed });
+export async function exportDesign(scenes: Record<StudioView, string>, teeColor: string, size: string): Promise<ExportedDesign> {
   const prints: ExportedDesign["prints"] = {};
+  const placements: Partial<Record<PrintPart, Placement>> = {};
   const assets: ExportedDesign["assets"] = [];
   const assetIndex = new Map<HTMLImageElement | HTMLCanvasElement, number>();
-  const scene: DesignScene = { sides: {} };
-  // Small copies of each print for the preview (the full prints are dropped as soon as they're encoded).
-  const thumbs: Partial<Record<StudioSide, HTMLCanvasElement>> = {};
+  const scene: DesignScene = { layout: "tee", sides: {}, prints: placements };
+  let preview: { view: StudioView; art: HTMLCanvasElement } | null = null;
 
-  for (const side of STUDIO_SIDES) {
-    if (parsed[side].objects.length === 0) continue;
-    const px = printPx(side);
-    const canvas = new StaticCanvas(undefined, { width: px.width, height: px.height, enableRetinaScaling: false, renderOnAddRemove: false });
+  for (const view of STUDIO_VIEWS) {
+    const parsed = JSON.parse(scenes[view]) as SideScene;
+    if (parsed.objects.length === 0) continue;
+    const l = viewLayout(view);
+    const canvas = new StaticCanvas(undefined, { width: l.width, height: l.height, enableRetinaScaling: false, renderOnAddRemove: false });
     try {
-      await canvas.loadFromJSON(scenes[side]);
-      canvas.setZoom(PRINT_MULTIPLIER);
-      canvas.renderAll();
+      await canvas.loadFromJSON(scenes[view]);
 
       // Same order as the saved JSON: swap each inline picture for an asset reference.
-      const objects: SceneObject[] = parsed[side].objects.map((o) => ({ ...o }));
+      const objects: SceneObject[] = parsed.objects.map((o) => ({ ...o }));
       const live = canvas.getObjects();
       for (let i = 0; i < live.length; i++) {
         const obj = live[i];
@@ -126,25 +134,50 @@ export async function exportDesign(scenes: Record<StudioSide, string>, teeColor:
         }
         objects[i].src = `asset:${n}`;
       }
-      scene.sides[side] = { version: parsed[side].version, objects };
+      scene.sides[view] = { version: parsed.version, objects };
+      if (!live.some((o) => o.visible !== false)) continue;
 
-      if (printSides.includes(side)) {
-        const el = canvas.getElement();
+      // Where the ink is, part by part.
+      const small = 1 / INK_UNITS_PER_PX;
+      const inkEl = render(canvas, Math.ceil(l.width * small), Math.ceil(l.height * small), [small, 0, 0, small, 0, 0]);
+      const ink = measureInk(view, inkEl.getContext("2d")!.getImageData(0, 0, inkEl.width, inkEl.height).data, inkEl.width, inkEl.height, l.width / inkEl.width);
+
+      for (const part of l.parts.map((p) => p.part)) {
+        const box = ink[part];
+        if (!box) continue;
+        const placement = placementFor(box, size);
+        const px = placementPx(placement);
+        const m = printTransform(part, placement, size);
+        const el = render(canvas, px.width, px.height, m);
+        // Only what is on the fabric piece prints.
+        const ctx = el.getContext("2d")!;
+        ctx.save();
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.globalCompositeOperation = "destination-in";
+        ctx.beginPath();
+        polygonPath(ctx, l.parts.find((p) => p.part === part)!.piece.map((q) => apply(m, q)));
+        ctx.fill();
+        ctx.restore();
         const png = await toBlob(el, "image/png");
-        prints[side] = new Blob([setPngDpi(new Uint8Array(await png.arrayBuffer()), PRINT_DPI) as Uint8Array<ArrayBuffer>], { type: "image/png" });
-        const thumb = document.createElement("canvas");
-        thumb.width = Math.round(px.width / 4);
-        thumb.height = Math.round(px.height / 4);
-        thumb.getContext("2d")!.drawImage(el, 0, 0, thumb.width, thumb.height);
-        thumbs[side] = thumb;
+        prints[part] = new Blob([setPngDpi(new Uint8Array(await png.arrayBuffer()), placement.dpi) as Uint8Array<ArrayBuffer>], { type: "image/png" });
+        placements[part] = placement;
+      }
+
+      // The front shows on the preview when it has art (it is drawn first), else the back.
+      if (!preview) {
+        const k = PREVIEW_WIDTH / l.width;
+        const art = document.createElement("canvas");
+        const el = render(canvas, PREVIEW_WIDTH, Math.round(l.height * k), [k, 0, 0, k, 0, 0]);
+        art.width = el.width;
+        art.height = el.height;
+        art.getContext("2d")!.drawImage(el, 0, 0);
+        preview = { view, art };
       }
     } finally {
       void canvas.dispose();
     }
   }
 
-  if (printSides.length === 0) throw new Error("Nothing to print");
-  const preview = await drawPreview(thumbs, teeColor);
-  return { prints, assets, preview, scene };
+  if (Object.keys(prints).length === 0 || !preview) throw new Error("Nothing to print");
+  return { prints, assets, preview: await drawPreview(preview.view, preview.art, teeColor), scene };
 }
-

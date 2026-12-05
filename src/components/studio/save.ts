@@ -1,5 +1,5 @@
 import type { TeeColor } from "@/lib/products";
-import { STUDIO_SIDES, type StudioSide } from "@/lib/studio";
+import { PRINT_PARTS, type PrintPart } from "@/lib/tee-pattern";
 import { createClient } from "@/lib/supabase/client";
 import { finishDesignSave, startDesignSave } from "@/server/design-actions";
 import type { StudioEditor } from "./editor";
@@ -21,16 +21,16 @@ async function inBatches<T>(items: T[], size: number, run: (item: T) => Promise<
  */
 export async function saveDesign(editor: StudioEditor, tee: { color: TeeColor; colorValue: string; size: string }, onStep: (s: SaveStep) => void): Promise<SaveResult> {
   onStep("drawing");
-  const exported = await exportDesign(editor.scene(), tee.colorValue);
-  const printSides = STUDIO_SIDES.filter((s) => exported.prints[s]);
+  const exported = await exportDesign(editor.scene(), tee.colorValue, tee.size);
+  const printParts = PRINT_PARTS.filter((p) => exported.prints[p]);
 
-  const start = await startDesignSave({ color: tee.color, size: tee.size, printSides, assets: exported.assets.map((a) => a.type) });
+  const start = await startDesignSave({ color: tee.color, size: tee.size, printParts, assets: exported.assets.map((a) => a.type) });
   if (!start.ok) return { ok: false, reason: start.reason };
 
   onStep("uploading");
   const storage = createClient().storage;
   const fileFor = (u: (typeof start.uploads)[number]) =>
-    u.role === "print" ? exported.prints[u.side as StudioSide]! : u.role === "preview" ? exported.preview : exported.assets[u.index!].blob;
+    u.role === "print" ? exported.prints[u.part as PrintPart]! : u.role === "preview" ? exported.preview : exported.assets[u.index!].blob;
   let uploadError: string | null = null;
   await inBatches(start.uploads, PARALLEL_UPLOADS, async (u) => {
     const file = fileFor(u);

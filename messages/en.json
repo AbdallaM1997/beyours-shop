@@ -136,7 +136,6 @@
     },
     "canvas": {
       "toolbar": "Editor tools",
-      "printArea": "Print area · {width} × {height} cm",
       "front": "Front",
       "back": "Back",
       "undo": "Undo",
@@ -176,9 +175,9 @@
       },
       "leftSleeve": "Left sleeve",
       "rightSleeve": "Right sleeve",
-      "areas": "Print areas",
-      "emptySleeve": "Add a small text or sticker to this sleeve.",
-      "editing": "Editing: {side}, {width} × {height} cm"
+      "editing": "Editing the {side} of the tee",
+      "sides": "Side of the tee",
+      "anywhere": "Put things anywhere on the tee, sleeves too. Anything off the tee is trimmed."
     },
     "tee": {
       "title": "Your tee",

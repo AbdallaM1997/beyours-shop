@@ -4,24 +4,11 @@ import { useLocale, useTranslations } from "next-intl";
 import { Component, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
 import { formatNumber } from "@/lib/price";
-import { designUnits, isSleeve, STUDIO_SIDES, type StudioSide } from "@/lib/studio";
-import {
-  AREA_ANGLES,
-  AUTO_SPIN_DEG_PER_S,
-  clampZoom,
-  dragTurn,
-  normalizeAngle,
-  pointToArea,
-  projector,
-  rayToArea,
-  TEE_MODEL,
-  VIEW_ANGLES,
-  viewAt,
-  ZOOM,
-} from "@/lib/tee-3d";
+import { AUTO_SPIN_DEG_PER_S, clampZoom, dragTurn, normalizeAngle, TEE_MODEL, VIEW_ANGLES, VIEW_FACING, VIEW_FOCUS, viewAt, ZOOM } from "@/lib/tee-3d";
+import { fromTexture, STUDIO_VIEWS, textureTransform, viewLayout, type StudioView } from "@/lib/tee-pattern";
 import { resolveColor } from "./color";
 import type { EditorState, StudioEditor } from "./editor";
-import { TeeScene, type Lighting, type PrintTexture, type TeeApi } from "./TeeScene";
+import { TeeScene, type Lighting, type TeeTexture, type TeeApi } from "./TeeScene";
 
 type Props = {
   /** Tee colour as a theme value, e.g. "var(--color-brand-pink)". */
@@ -31,8 +18,9 @@ type Props = {
   lighting: Lighting;
 };
 
-/** Texture width for each area's print: sharp on a phone, light on memory. */
-const textureWidth = (side: StudioSide) => (isSleeve(side) ? 512 : 1024);
+/** The tee's texture (square) and each side's art drawn into it: sharp on a phone, light on memory. */
+const TEXTURE_PX = 2048;
+const ART_PX = 1400;
 /** A press that moves less than this (CSS px) is a tap, not a drag. */
 const TAP_PX = 6;
 
@@ -51,55 +39,86 @@ const round =
   "grid size-8 sm:size-10 place-items-center rounded-full border-2 border-ink bg-paper text-lg font-extrabold transition-transform duration-200 ease-bouncy hover:scale-110 active:scale-90 disabled:opacity-40";
 const tool = "grid size-9 sm:size-10 place-items-center rounded-full border-2 border-ink text-lg font-extrabold transition-transform duration-200 ease-bouncy hover:-translate-y-0.5 active:scale-90";
 
+type Pt = { x: number; y: number };
 type Drag =
-  | { kind: "spin"; id: number; x: number; startX: number; startY: number; side: StudioSide | null; moved: boolean }
-  | { kind: "layer"; id: number; side: StudioSide; from: { x: number; y: number }; origin: { x: number; y: number }; startX: number; startY: number; moved: boolean; last: { x: number; y: number } };
+  | { kind: "spin"; id: number; x: number; startX: number; startY: number; view: StudioView | null; moved: boolean }
+  | { kind: "layer"; id: number; view: StudioView; from: Pt; origin: Pt; startX: number; startY: number; moved: boolean; last: Pt };
 
 /**
- * Figma frame 03b, and more: the tee in 3D with every print area on it. Drag the tee to spin it;
- * tap a layer on the tee to select it and drag it to move it across the cloth; the buttons below
- * grow, shrink, turn or remove it. Tapping an empty print area makes it the one new layers go to.
+ * Paint the tee's texture: every fabric piece in the tee colour, then each side's art through the
+ * pattern (flat tee → texture coordinates), trimmed to its piece.
+ */
+function paintTexture(target: HTMLCanvasElement, color: string, art: Partial<Record<StudioView, HTMLCanvasElement>>) {
+  target.width = TEXTURE_PX;
+  target.height = TEXTURE_PX;
+  const ctx = target.getContext("2d")!;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.fillStyle = color;
+  ctx.fillRect(0, 0, TEXTURE_PX, TEXTURE_PX);
+  for (const view of STUDIO_VIEWS) {
+    const img = art[view];
+    if (!img) continue;
+    const l = viewLayout(view);
+    for (const part of l.parts) {
+      const m = textureTransform(part.part, TEXTURE_PX);
+      ctx.save();
+      ctx.setTransform(m[0], m[1], m[2], m[3], m[4], m[5]);
+      ctx.beginPath();
+      part.piece.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+      ctx.closePath();
+      ctx.clip();
+      ctx.drawImage(img, 0, 0, l.width, l.height);
+      ctx.restore();
+    }
+  }
+}
+
+/**
+ * Figma frame 03b, and more: the tee in 3D with the design on it, sleeves included. Drag the tee to
+ * spin it; tap a layer on the tee to select it and drag it to move it across the cloth; the buttons
+ * below grow, shrink, turn or remove it. Tapping the empty back (or front) makes it the side new
+ * layers go to.
  */
 export default function Tee3D({ color, getEditor, state, lighting }: Props) {
   const t = useTranslations("studio.canvas.three");
   const tc = useTranslations("studio.canvas");
   const locale = useLocale();
-  const [angle, setAngle] = useState(AREA_ANGLES[state.side]);
-  const [zoom, setZoom] = useState<number>(isSleeve(state.side) ? 1.6 : ZOOM.initial);
+  const [angle, setAngle] = useState(VIEW_FACING[state.view]);
+  const [zoom, setZoom] = useState<number>(ZOOM.initial);
   const [spin, setSpin] = useState(false);
-  const [prints, setPrints] = useState<Partial<Record<StudioSide, PrintTexture>>>({});
+  const [texture, setTexture] = useState<TeeTexture | null>(null);
   const [colors, setColors] = useState<{ tee: string; ring: string } | null>(null);
   const [cursor, setCursor] = useState<"grab" | "move">("grab");
   const api = useRef<TeeApi | null>(null);
   const drag = useRef<Drag | null>(null);
   const box = useRef<HTMLDivElement>(null);
-  // The area picked on the tee itself: the tee doesn't turn away from under the finger.
-  const pickedHere = useRef<StudioSide | null>(null);
+  // The side picked on the tee itself: the tee doesn't turn away from under the finger.
+  const pickedHere = useRef<StudioView | null>(null);
 
   useEffect(() => setColors({ tee: resolveColor(color), ring: resolveColor("var(--color-brand-blue)") }), [color]);
 
-  // Redraw an area's print whenever its canvas repaints (a new layer, undo, a drag on the tee…), at most once a frame.
+  // Repaint the tee whenever a side's canvas repaints (a new layer, undo, a drag on the tee…), at most once a frame.
   useEffect(() => {
     const ed = getEditor();
-    if (!ed) return;
-    const dirty = new Set<StudioSide>(STUDIO_SIDES);
+    if (!ed || !colors) return;
+    const art: Partial<Record<StudioView, HTMLCanvasElement>> = {};
+    const dirty = new Set<StudioView>(STUDIO_VIEWS);
+    const canvas = document.createElement("canvas");
+    let version = 0;
     let frame = 0;
     const flush = () => {
       frame = 0;
-      const next: Partial<Record<StudioSide, HTMLCanvasElement | null>> = {};
-      for (const s of dirty) next[s] = ed.drawArea(s, textureWidth(s));
+      for (const v of dirty) {
+        const c = ed.drawView(v, ART_PX);
+        if (c) art[v] = c;
+        else delete art[v];
+      }
       dirty.clear();
-      setPrints((prev) => {
-        const out = { ...prev };
-        for (const [s, c] of Object.entries(next) as [StudioSide, HTMLCanvasElement | null][]) {
-          if (!c) delete out[s];
-          else out[s] = { canvas: copyInto(prev[s]?.canvas, c), version: (prev[s]?.version ?? 0) + 1 };
-        }
-        return out;
-      });
+      paintTexture(canvas, colors.tee, art);
+      setTexture({ canvas, version: ++version });
     };
-    const mark = (s: StudioSide) => {
-      dirty.add(s);
+    const mark = (v: StudioView) => {
+      dirty.add(v);
       if (!frame) frame = requestAnimationFrame(flush);
     };
     flush();
@@ -108,16 +127,15 @@ export default function Tee3D({ color, getEditor, state, lighting }: Props) {
       off();
       cancelAnimationFrame(frame);
     };
-  }, [getEditor]);
+  }, [getEditor, colors]);
 
-  // Choosing an area with the tabs turns the tee to it (and closer for the small sleeves).
+  // Switching sides with the Front / Back buttons turns the tee to it.
   useEffect(() => {
-    if (pickedHere.current === state.side) return;
+    if (pickedHere.current === state.view) return;
     pickedHere.current = null;
     setSpin(false);
-    setAngle(AREA_ANGLES[state.side]);
-    setZoom((z) => (isSleeve(state.side) ? Math.max(z, 1.6) : ZOOM.initial));
-  }, [state.side]);
+    setAngle(VIEW_FACING[state.view]);
+  }, [state.view]);
 
   useEffect(() => {
     if (!spin) return;
@@ -134,19 +152,13 @@ export default function Tee3D({ color, getEditor, state, lighting }: Props) {
     return () => cancelAnimationFrame(frame);
   }, [spin]);
 
-  /** The print area and layer under a screen point, if any. */
+  /** The side, the point on the flat tee (design units) and the layer under a screen point, if on the fabric. */
   const probe = useCallback(
     (x: number, y: number) => {
       const hit = api.current?.hit(x, y);
-      if (!hit) return null;
-      for (const side of STUDIO_SIDES) {
-        const pr = projector(side);
-        // Only the cloth facing out of the area counts (not the inside or the far side).
-        if (hit.normal.x * pr.normal.x + hit.normal.y * pr.normal.y + hit.normal.z * pr.normal.z < 0.15) continue;
-        const at = pointToArea(side, hit.point);
-        if (at) return { side, at, layer: getEditor()?.layerAt(side, at.x, at.y) ?? null };
-      }
-      return null;
+      const at = hit && fromTexture(hit.uv);
+      if (!at) return null;
+      return { view: at.view, at: at.point, layer: getEditor()?.layerAt(at.view, at.point.x, at.point.y) ?? null };
     },
     [getEditor],
   );
@@ -159,13 +171,13 @@ export default function Tee3D({ color, getEditor, state, lighting }: Props) {
     const ed = getEditor();
     const p = probe(e.clientX, e.clientY);
     if (ed && p?.layer) {
-      pickedHere.current = p.side;
-      ed.pick(p.side, p.layer);
+      pickedHere.current = p.view;
+      ed.pick(p.view, p.layer);
       const origin = ed.selectedPosition() ?? { x: 0, y: 0 };
-      drag.current = { kind: "layer", id: e.pointerId, side: p.side, from: p.at, origin, startX: e.clientX, startY: e.clientY, moved: false, last: origin };
+      drag.current = { kind: "layer", id: e.pointerId, view: p.view, from: p.at, origin, startX: e.clientX, startY: e.clientY, moved: false, last: origin };
       return;
     }
-    drag.current = { kind: "spin", id: e.pointerId, x: e.clientX, startX: e.clientX, startY: e.clientY, side: p?.side ?? null, moved: false };
+    drag.current = { kind: "spin", id: e.pointerId, x: e.clientX, startX: e.clientX, startY: e.clientY, view: p?.view ?? null, moved: false };
   }
 
   function onPointerMove(e: React.PointerEvent<HTMLDivElement>) {
@@ -183,12 +195,11 @@ export default function Tee3D({ color, getEditor, state, lighting }: Props) {
       setAngle((a) => normalizeAngle(a + dragTurn(dx, box.current?.clientWidth ?? 0)));
       return;
     }
-    const ray = api.current?.ray(e.clientX, e.clientY);
-    const at = ray && rayToArea(d.side, ray.origin, ray.dir);
-    if (!at) return;
-    // Keep at least part of the layer on its area.
-    const u = designUnits(d.side);
-    d.last = { x: clamp(d.origin.x + at.x - d.from.x, -u.width * 0.4, u.width * 1.4), y: clamp(d.origin.y + at.y - d.from.y, -u.height * 0.4, u.height * 1.4) };
+    // Follow the finger across the fabric of the same side (off the tee, or round the other side, it waits).
+    const p = probe(e.clientX, e.clientY);
+    if (!p || p.view !== d.view) return;
+    const l = viewLayout(d.view);
+    d.last = { x: clamp(d.origin.x + p.at.x - d.from.x, 0, l.width), y: clamp(d.origin.y + p.at.y - d.from.y, 0, l.height) };
     getEditor()?.moveSelectedTo(d.last.x, d.last.y, false);
   }
 
@@ -202,11 +213,11 @@ export default function Tee3D({ color, getEditor, state, lighting }: Props) {
       if (d.moved) ed.moveSelectedTo(d.last.x, d.last.y, true);
       return;
     }
-    // A tap on the tee: an empty print area becomes the one being edited; elsewhere clears the selection.
+    // A tap on the tee: that side becomes the one being edited (nothing selected); off the tee clears the selection.
     if (!d.moved) {
-      if (d.side) {
-        pickedHere.current = d.side;
-        ed.pick(d.side, null);
+      if (d.view) {
+        pickedHere.current = d.view;
+        ed.pick(d.view, null);
       } else ed.deselect();
     }
   }
@@ -243,11 +254,10 @@ export default function Tee3D({ color, getEditor, state, lighting }: Props) {
               <TeeScene
                 color={colors.tee}
                 ringColor={colors.ring}
-                prints={prints}
+                texture={texture}
                 angle={angle}
                 zoom={zoom}
-                focus={projector(state.side).centre}
-                lift={isSleeve(state.side) ? 1.6 : 0}
+                focus={VIEW_FOCUS[state.view]}
                 lighting={lighting}
                 onApi={onApi}
               />
@@ -289,7 +299,7 @@ export default function Tee3D({ color, getEditor, state, lighting }: Props) {
           >
             <span dir="auto" className="max-w-44 truncate text-sm font-extrabold">
               {selected.kind === "text" ? `“${selected.text?.trim() ?? ""}”` : selected.name}
-              <span className="font-bold text-ink/60"> · {tc(state.side)}</span>
+              <span className="font-bold text-ink/60"> · {tc(state.view)}</span>
             </span>
             <button type="button" className={cn(tool, "bg-paper")} aria-label={t("smaller")} onClick={() => ed.scaleSelected(1 / 1.15)}>
               −
@@ -376,17 +386,3 @@ export default function Tee3D({ color, getEditor, state, lighting }: Props) {
 }
 
 const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
-
-/**
- * Copy a freshly drawn print into the area's own canvas (same size every time), so the 3D tee keeps
- * one texture per area and only uploads new pixels.
- */
-function copyInto(target: HTMLCanvasElement | undefined, src: HTMLCanvasElement) {
-  const c = target && target.width === src.width && target.height === src.height ? target : document.createElement("canvas");
-  c.width = src.width;
-  c.height = src.height;
-  const ctx = c.getContext("2d")!;
-  ctx.clearRect(0, 0, c.width, c.height);
-  ctx.drawImage(src, 0, 0);
-  return c;
-}
