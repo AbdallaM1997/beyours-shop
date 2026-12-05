@@ -53,3 +53,22 @@ test.describe("search engines", () => {
     await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
   });
 });
+
+test.describe("icons", () => {
+  test("the page links the brand icons and the manifest", async ({ page, request }) => {
+    await page.goto("/ar");
+    await expect(page.locator('link[rel="icon"][type="image/svg+xml"]')).toHaveAttribute("href", /\/icon\.svg/);
+    await expect(page.locator('link[rel="apple-touch-icon"]')).toHaveAttribute("href", /\/apple-icon\.png/);
+    await expect(page.locator('link[rel="manifest"]')).toHaveAttribute("href", "/manifest.webmanifest");
+    await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute("content", "#2403b8");
+
+    const favicon = await request.get("/favicon.ico");
+    expect(favicon.ok()).toBe(true);
+    const manifest = await (await request.get("/manifest.webmanifest")).json();
+    expect(manifest).toMatchObject({ name: "BeYours", start_url: "/ar", theme_color: "#2403b8" });
+    for (const icon of manifest.icons as { src: string }[]) {
+      const res = await request.get(icon.src);
+      expect(res.headers()["content-type"], icon.src).toContain("image/png");
+    }
+  });
+});
