@@ -45,6 +45,13 @@
     "startDesigning": "Start designing"
   },
   "product": {
+    "perkReturns": "Returns within 14 days if unworn",
+    "perkPay": "Cash on delivery, cards and mobile wallets",
+    "perkDelivery": "Delivery in 2–4 days across Egypt",
+    "customize": "Customize this tee",
+    "addToCartTotal": "Add to cart — {price}",
+    "breadcrumb": "Breadcrumb",
+    "home": "Home",
     "new": "NEW",
     "addToCart": "Add to cart",
     "added": "Added to cart ✓",
@@ -57,10 +64,9 @@
     "decrease": "Decrease quantity",
     "increase": "Increase quantity",
     "viewCart": "View cart",
-    "designTitle": "Want your own idea on it?",
-    "designBody": "Make a one-of-a-kind print in the AI Design Studio.",
-    "designCta": "Open the studio",
-    "codNote": "Cash on delivery available · Delivery in 2–4 days",
+    "designTitle": "Want your kid’s own drawing on it?",
+    "designBody": "Upload a photo or describe an idea. Our AI turns it into a print in seconds.",
+    "designCta": "Open Design Studio",
     "colors": {
       "white": "White",
       "blue": "Blue",

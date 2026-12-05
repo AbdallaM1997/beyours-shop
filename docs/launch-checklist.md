@@ -106,7 +106,7 @@ performance pass. What's left is mostly real content, live accounts and a deploy
 - [ ] Privacy policy and terms pages, linked from the footer and checkout (after the wording). — Code
 - [ ] Size chart numbers (after you send them). — Code
 - [ ] Clear test data (after you decide). — Code
-- [ ] Compare the product page with Figma frame 02 (open since M2). — Code
+- [x] Product page matches Figma frame 02 (no star rating until there are real reviews). — Code
 - [ ] Optional speed-ups: preload the Arabic heading font; load Fabric lazily so the Studio panels
       show before the editor (the editor is ready after about 2.9 s on a slow phone). — Code
 

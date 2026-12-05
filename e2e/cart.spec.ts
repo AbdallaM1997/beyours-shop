@@ -10,7 +10,7 @@ test("adds a tee to the cart, changes the quantity and removes it", async ({ pag
   await page.getByRole("button", { name: "Increase quantity" }).click();
   await page.getByRole("button", { name: "Add to cart" }).click();
   await expect(page.getByRole("status")).toContainText("Added to cart");
-  await expect(page.getByRole("link", { name: /Cart · 2/ })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Cart 2", exact: true })).toBeVisible();
 
   await page.getByRole("link", { name: "View cart" }).click();
   await expect(page).toHaveURL(/\/en\/cart$/);
@@ -28,7 +28,7 @@ test("adds a tee to the cart, changes the quantity and removes it", async ({ pag
 
   await page.getByRole("button", { name: "Remove" }).click();
   await expect(page.getByText("Your cart is empty.")).toBeVisible();
-  await expect(page.getByRole("link", { name: /Cart · 0/ })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Cart 0", exact: true })).toBeVisible();
 });
 
 test("checkout asks for the missing details without placing an order", async ({ page }) => {
@@ -64,4 +64,25 @@ test("an empty checkout sends people back to the shop", async ({ page }) => {
   await expect(page.getByText("Your cart is empty.")).toBeVisible();
   await page.getByRole("link", { name: "Shop the drop" }).click();
   await expect(page).toHaveURL(/\/en\/shop$/);
+});
+
+test("the product page follows Figma frame 02", async ({ page }) => {
+  await page.goto("/en/product/thunder-kid-tee");
+  const crumbs = page.getByRole("navigation", { name: "Breadcrumb" });
+  await expect(crumbs.getByRole("link", { name: "Boys" })).toHaveAttribute("href", "/en/shop?c=boys");
+  await expect(crumbs.getByText("Thunder Kid Tee")).toHaveAttribute("aria-current", "page");
+
+  // The button shows the total for the chosen quantity.
+  await page.getByRole("button", { name: "4–5 yrs" }).click();
+  await expect(page.getByRole("button", { name: "4–5 yrs" })).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "Increase quantity" }).click();
+  await expect(page.getByRole("button", { name: /^Add to cart — EGP\s?900$/ })).toBeVisible();
+
+  await expect(page.getByRole("link", { name: /Customize this tee/ })).toHaveAttribute("href", "/en/studio");
+  await expect(page.getByRole("link", { name: /Returns within 14 days/ })).toHaveAttribute("href", "/en/shipping");
+  await expect(page.getByRole("link", { name: /Open Design Studio/ })).toHaveAttribute("href", "/en/studio");
+
+  // Unisex tees point back to the whole shop.
+  await page.goto("/ar/product/big-mouth-tee");
+  await expect(page.getByRole("navigation", { name: "مسار الصفحة" }).getByRole("link", { name: "المتجر" })).toHaveAttribute("href", "/ar/shop");
 });

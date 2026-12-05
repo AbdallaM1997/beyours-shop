@@ -27,8 +27,12 @@ export function Nav() {
         <div className="flex items-center gap-3 sm:gap-5">
           <LocaleSwitcher />
           <Link href="/account" className="hidden font-bold text-paper sm:inline">{t("account")}</Link>
-          <Link href="/cart" className="rounded-full border-2 border-ink bg-brand-yellow px-4 py-2 font-display font-semibold shadow-[3px_3px_0_#000]">
-            {t("cart")} · <CartCount />
+          {/* The count sits in a badge: after a "·", the Arabic zero "٠" (itself a dot) could read as "١٠". */}
+          <Link href="/cart" className="inline-flex items-center gap-2 rounded-full border-2 border-ink bg-brand-yellow py-1.5 pe-1.5 ps-4 font-display font-semibold shadow-[3px_3px_0_#000]">
+            {t("cart")}
+            <span className="grid h-7 min-w-7 place-items-center rounded-full bg-ink px-1.5 text-sm text-paper">
+              <CartCount />
+            </span>
           </Link>
           <MobileMenu />
         </div>

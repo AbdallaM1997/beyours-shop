@@ -7,7 +7,7 @@ import { Link } from "@/i18n/navigation";
 import { cart } from "@/components/cart/cart-store";
 import { QtyStepper } from "@/components/cart/QtyStepper";
 import { Badge } from "@/components/ui/Badge";
-import { Button } from "@/components/ui/Button";
+import { Button, ButtonLink } from "@/components/ui/Button";
 import { TeeShape } from "@/components/ui/TeeShape";
 import { cn } from "@/lib/cn";
 import { MAX_QTY_PER_LINE } from "@/lib/cart";
@@ -56,7 +56,7 @@ export function ProductPurchase({ product }: { product: ProductDetail }) {
   return (
     <div className="grid gap-8 md:grid-cols-2 md:gap-14">
       <div className="flex flex-col gap-3">
-        <div className="relative aspect-square overflow-hidden rounded-3xl border-[3px] border-ink bg-mist shadow-sticker-lg">
+        <div className="relative aspect-square overflow-hidden rounded-3xl border-[3px] border-ink bg-mist">
           {product.isNew && <Badge className="absolute start-4 top-4 z-10 text-base">{t("new")}</Badge>}
           {photo ? (
             <Image
@@ -75,7 +75,7 @@ export function ProductPurchase({ product }: { product: ProductDetail }) {
           )}
         </div>
         {product.images.length > 1 && (
-          <div className="flex flex-wrap gap-2">
+          <div className="grid grid-cols-4 gap-3">
             {product.images.map((src, i) => (
               <button
                 key={src}
@@ -84,11 +84,11 @@ export function ProductPurchase({ product }: { product: ProductDetail }) {
                 aria-pressed={i === photoIndex}
                 aria-label={t("showPhoto", { n: i + 1 })}
                 className={cn(
-                  "relative size-16 overflow-hidden rounded-xl border-[3px] bg-mist",
-                  i === photoIndex ? "border-ink shadow-sticker" : "border-line",
+                  "relative aspect-square overflow-hidden rounded-2xl border-[3px] bg-mist",
+                  i === photoIndex ? "border-brand-pink" : "border-line hover:border-ink",
                 )}
               >
-                <Image src={src} alt="" fill sizes="64px" className="object-cover" />
+                <Image src={src} alt="" fill sizes="(min-width: 768px) 140px, 25vw" className="object-cover" />
               </button>
             ))}
           </div>
@@ -104,7 +104,7 @@ export function ProductPurchase({ product }: { product: ProductDetail }) {
 
         <fieldset className="flex flex-col gap-3">
           <legend className="mb-3 font-extrabold">
-            {t("color")}: <span className="font-normal">{t(`colors.${color}` as "colors.white")}</span>
+            {t("color")}: {t(`colors.${color}` as "colors.white")}
           </legend>
           <div className="flex flex-wrap gap-3">
             {product.colors.map((c) => (
@@ -125,11 +125,13 @@ export function ProductPurchase({ product }: { product: ProductDetail }) {
         </fieldset>
 
         <div role="group" aria-labelledby="size-label" className="flex flex-col gap-3">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
             <span id="size-label" className="font-extrabold">{t("size")}</span>
-            <Link href="/size-guide" className="font-bold text-brand-pink underline">{t("sizeGuide")}</Link>
+            <Link href="/size-guide" className="text-sm font-bold text-brand-pink hover:underline">
+              {t("sizeGuide")} <span aria-hidden="true" className="inline-block rtl:-scale-x-100">→</span>
+            </Link>
           </div>
-          <div className="grid grid-cols-3 gap-2.5">
+          <div className="flex flex-wrap gap-2">
             {product.sizes.map((s) => {
               const out = stockOf(s) < 1;
               return (
@@ -143,9 +145,9 @@ export function ProductPurchase({ product }: { product: ProductDetail }) {
                   }}
                   aria-pressed={s === size}
                   className={cn(
-                    "rounded-2xl border-[3px] border-ink px-2 py-2.5 font-display font-semibold",
-                    s === size ? "bg-brand-yellow shadow-sticker" : "bg-paper",
-                    out && "cursor-not-allowed border-line text-muted line-through",
+                    "min-h-10 rounded-xl border-2 border-ink px-3.5 font-display text-sm font-semibold",
+                    s === size ? "bg-ink text-paper" : "bg-paper hover:bg-mist",
+                    out && "cursor-not-allowed border-line bg-paper text-muted line-through hover:bg-paper",
                   )}
                 >
                   {sizeLabel(s)[locale]}
@@ -155,23 +157,39 @@ export function ProductPurchase({ product }: { product: ProductDetail }) {
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-4">
-          <span className="font-extrabold">{t("qty")}</span>
-          <QtyStepper value={Math.min(qty, maxQty)} max={maxQty} onChange={setQty} />
-        </div>
-
         <div className="flex flex-col gap-3">
-          <Button onClick={addToCart} disabled={!variant || variant.stock < 1} className="w-full">
-            {!size ? t("chooseSize") : variant && variant.stock > 0 ? t("addToCart") : t("outOfStock")}
-          </Button>
+          <div className="flex flex-wrap items-center gap-3">
+            <div role="group" aria-label={t("qty")}>
+              <QtyStepper variant="pill" value={Math.min(qty, maxQty)} max={maxQty} onChange={setQty} />
+            </div>
+            <Button onClick={addToCart} disabled={!variant || variant.stock < 1} className="min-w-0 flex-1 px-5 text-base">
+              {!size
+                ? t("chooseSize")
+                : variant && variant.stock > 0
+                  ? t("addToCartTotal", { price: formatPrice(product.price * Math.min(qty, maxQty), locale) })
+                  : t("outOfStock")}
+            </Button>
+          </div>
           {added && (
             <p role="status" className="flex items-center justify-between rounded-2xl border-2 border-ink bg-brand-lime px-4 py-3 font-bold">
               {t("added")}
               <Link href="/cart" className="underline">{t("viewCart")}</Link>
             </p>
           )}
-          <p className="text-sm text-muted">{t("codNote")}</p>
+          {product.isCustomizable && (
+            <ButtonLink href="/studio" variant="secondary" className="self-start px-5 py-2.5 text-base">
+              ✦ {t("customize")}
+            </ButtonLink>
+          )}
         </div>
+
+        <ul className="flex flex-col gap-2 rounded-2xl bg-mist p-4 text-sm font-bold">
+          <li className="flex items-center gap-2.5"><span aria-hidden="true">🚚</span>{t("perkDelivery")}</li>
+          <li className="flex items-center gap-2.5"><span aria-hidden="true">💵</span>{t("perkPay")}</li>
+          <li>
+            <Link href="/shipping" className="flex items-center gap-2.5 hover:underline"><span aria-hidden="true">🔄</span>{t("perkReturns")}</Link>
+          </li>
+        </ul>
       </div>
     </div>
   );
