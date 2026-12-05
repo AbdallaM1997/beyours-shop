@@ -8,6 +8,7 @@
 import type { DesignScene } from "./design";
 import type { OrderStatus } from "./order-status";
 import { MIN_PRINT_DPI, printDpi, STUDIO_SIDES, type LayerKind, type StudioSide } from "./studio";
+import { teeDpi, type PrintPart } from "./tee-pattern";
 
 export const DESIGN_STATUSES = ["draft", "design_check", "approved", "rejected"] as const;
 export type DesignStatus = (typeof DESIGN_STATUSES)[number];
@@ -65,8 +66,21 @@ export type LayerInfo = {
 
 const KINDS: LayerKind[] = ["ai", "text", "sticker", "photo"];
 
-/** The visible layers of a saved design, front first, with the print resolution of each picture. */
-export function layerReport(scene: DesignScene): LayerInfo[] {
+/** What each print file is, for the team. */
+export const PART_LABELS: Record<PrintPart, string> = {
+  front: "Front",
+  back: "Back",
+  leftSleeve: "Left sleeve",
+  rightSleeve: "Right sleeve",
+  leftSleeveBack: "Left sleeve, back half",
+  rightSleeveBack: "Right sleeve, back half",
+};
+
+/**
+ * The visible layers of a saved design, front first, with the print resolution of each picture
+ * (whole-tee designs: on the design's tee size; older designs: on their fixed print areas).
+ */
+export function layerReport(scene: DesignScene, size: string): LayerInfo[] {
   const out: LayerInfo[] = [];
   for (const side of STUDIO_SIDES) {
     for (const o of scene.sides[side]?.objects ?? []) {
@@ -74,7 +88,7 @@ export function layerReport(scene: DesignScene): LayerInfo[] {
       const kind = KINDS.includes(o.layerKind as LayerKind) ? (o.layerKind as LayerKind) : "unknown";
       const isImage = String(o.type).toLowerCase() === "image";
       const scale = Math.max(Number(o.scaleX) || 1, Number(o.scaleY) || 1);
-      const dpi = isImage && scale > 0 ? printDpi(scale) : undefined;
+      const dpi = isImage && scale > 0 ? (scene.layout === "tee" ? teeDpi(scale, size) : printDpi(scale)) : undefined;
       out.push({
         side,
         kind,
@@ -89,7 +103,7 @@ export function layerReport(scene: DesignScene): LayerInfo[] {
 }
 
 /** File name for a downloaded print file, e.g. "order-1007-front.png". */
-export function printFileName(side: StudioSide, orderNumbers: number[], designId: string) {
+export function printFileName(part: PrintPart, orderNumbers: number[], designId: string) {
   const ref = orderNumbers.length ? `order-${[...orderNumbers].sort((a, b) => a - b).join("-")}` : `design-${designId.slice(0, 8)}`;
-  return `${ref}-${side}.png`;
+  return `${ref}-${part}.png`;
 }

@@ -16,6 +16,7 @@ const eslintConfig = [
       "node_modules/**",
       ".next/**",
       ".next-e2e/**",
+      "public/mediapipe/**",
       "playwright-report/**",
       "test-results/**",
       "out/**",

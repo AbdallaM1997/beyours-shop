@@ -1,31 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { TEE_COLLAR, TEE_PATH } from "@/components/ui/TeeShape";
-import { clampZoom, dragTurn, normalizeAngle, printAreaWorld, shortestTurn, teePathCommands, VIEW_ANGLES, viewAt, ZOOM } from "@/lib/tee-3d";
+import { clampZoom, dragTurn, modelToTee, normalizeAngle, shortestTurn, TEE_MODEL, VIEW_ANGLES, VIEW_FACING, viewAt, ZOOM } from "@/lib/tee-3d";
 
-describe("teePathCommands", () => {
-  it("turns the tee outline into world units, centred, y up", () => {
-    const cmds = teePathCommands(TEE_PATH);
-    expect(cmds[0]).toEqual({ op: "M", x: expect.closeTo(-0.75, 5), y: expect.closeTo(1.88, 5) });
-    expect(cmds.at(-1)).toEqual({ op: "Z" });
-    // Hem corners: drawing y 408 is near the bottom, so negative in world units.
-    expect(cmds).toContainEqual({ op: "L", x: 1, y: expect.closeTo(-1.98, 5) });
-    const q = cmds.find((c) => c.op === "Q");
-    expect(q).toEqual({ op: "Q", cx: expect.closeTo(0, 5), cy: expect.closeTo(1.68, 5), x: expect.closeTo(0.35, 5), y: expect.closeTo(2, 5) });
+describe("the tee model", () => {
+  it("stands from the hem to the neck, centred front to back", () => {
+    expect(modelToTee({ x: 0, y: 100, z: 0 }).y).toBeCloseTo(-1.9);
+    expect(modelToTee({ x: 0, y: 166, z: 0 }).y).toBeCloseTo(1.78);
+    expect(modelToTee({ x: 17, y: 130, z: -1.05 })).toMatchObject({ x: expect.closeTo(0.95, 2), z: expect.closeTo(0) });
+    expect(TEE_MODEL).toMatchObject({ url: "/models/tshirt.glb", collar: "FABRIC_2", label: "FABRIC_4" });
   });
 
-  it("reads the collar too and refuses commands it can't draw", () => {
-    expect(teePathCommands(TEE_COLLAR).map((c) => c.op)).toEqual(["M", "Q"]);
-    expect(() => teePathCommands("M0 0 C1 1 2 2 3 3")).toThrow(/Unsupported/);
-  });
-});
-
-describe("print area in 3D", () => {
-  it("sits where the 2D print area is", () => {
-    const a = printAreaWorld();
-    expect(a.x).toBeCloseTo(0);
-    expect(a.y).toBeCloseTo(0.01);
-    expect(a.width).toBeCloseTo(1.66);
-    expect(a.height).toBeCloseTo(2);
+  it("turns each side to the camera", () => {
+    expect(VIEW_FACING).toEqual({ front: 0, back: 180 });
   });
 });
 

@@ -4,8 +4,16 @@
  */
 
 export const BRAND_STYLE_PROMPT =
-  "Kids' t-shirt print. Bold sticker style, thick black outline, flat bright colors, " +
-  "plain white background, single centered subject, no text unless asked, no logos, friendly and age-appropriate.";
+  "Flat artwork to be printed on a kids' t-shirt: draw only the artwork itself. Bold sticker style, thick black outline, flat bright colors, " +
+  "single centered subject, no text unless asked, no logos, friendly and age-appropriate.";
+
+/**
+ * Said last in every drawing prompt: the model likes to show the print on a shirt or a child, but
+ * the Studio needs the bare artwork. The plain white background is cut away in the browser.
+ */
+export const ARTWORK_ONLY =
+  "Output the artwork alone: NOT a t-shirt mockup, no shirt, no clothing, no person or model wearing it, no photo, no scene, no shadow. " +
+  "Plain solid pure white (#FFFFFF) background filling the whole image edge to edge, with a margin so the artwork never touches the edges.";
 
 export const MAX_PROMPT_LENGTH = 200;
 
@@ -32,17 +40,17 @@ export function checkPrompt(raw: string): GuardResult {
 }
 
 export function buildPrompt(userPrompt: string, style: StudioStyle = "sticker"): string {
-  return `${BRAND_STYLE_PROMPT} Style: ${STYLE_HINTS[style]}. Idea: ${userPrompt}`;
+  return `${BRAND_STYLE_PROMPT} Style: ${STYLE_HINTS[style]}. Idea: ${userPrompt}. ${ARTWORK_ONLY}`;
 }
 
 /** "Cartoon my photo": turn the attached photo into a print in the chosen style. */
 export function buildPhotoPrompt(userPrompt: string, style: StudioStyle = "cartoon"): string {
-  return `${BRAND_STYLE_PROMPT} Style: ${STYLE_HINTS[style]}. Turn the person or pet in the attached photo into this style, keeping their look recognisable. ${userPrompt}`;
+  return `${BRAND_STYLE_PROMPT} Style: ${STYLE_HINTS[style]}. Turn the person or pet in the attached photo into this style, keeping their look recognisable; draw only them, not the photo's background. ${userPrompt}. ${ARTWORK_ONLY}`;
 }
 
 /** "Change it": edit the attached print and keep everything else the same. */
 export function buildEditPrompt(instruction: string): string {
-  return `Edit the attached kids' t-shirt print: ${instruction}. Keep the same subject, bold sticker style, thick black outline, flat bright colors and plain white background. No text unless asked, no logos.`;
+  return `Edit the attached kids' t-shirt print: ${instruction}. Keep the same subject, bold sticker style, thick black outline, flat bright colors. No text unless asked, no logos. ${ARTWORK_ONLY}`;
 }
 
 export type StudioStyle = "sticker" | "cartoon" | "pixel" | "watercolor";

@@ -44,7 +44,7 @@ const { startDesign, finishDesign } = await import("@/server/designs");
 const { setPngDpi } = await import("@/lib/png");
 
 const who = { userId: null, visitorId: "4b8e6a1c-0000-4000-8000-000000000001", ipHash: "abc" };
-const input = { color: "pink" as const, size: "6-7", printSides: ["front" as const], assets: ["png" as const] };
+const input = { color: "pink" as const, size: "6-7", printParts: ["front" as const], assets: ["png" as const] };
 
 /** PNG header bytes for a given size (enough for readPngSize). */
 function pngHead(width: number, height: number) {
@@ -61,7 +61,7 @@ beforeEach(() => {
   updated = [];
   deleted = [];
   signError = null;
-  head = pngHead(2953, 3543);
+  head = pngHead(2953, 2362);
   vi.stubGlobal(
     "fetch",
     vi.fn(async () => new Response(head.slice(), { status: 206 })),
@@ -108,7 +108,9 @@ describe("startDesign", () => {
 
 describe("finishDesign", () => {
   const ID = "0b6c1f7e-1111-4000-8000-000000000001";
-  const scene = { sides: { front: { objects: [{ type: "Image", src: "asset:0" }, { type: "IText", text: "Yassin" }] } } };
+  // A 25 × 20 cm chest print at 300 DPI: 2953 × 2362 px.
+  const placement = { x: -12.5, y: 4, width: 25, height: 20, dpi: 300 };
+  const scene = { layout: "tee", sides: { front: { objects: [{ type: "Image", src: "asset:0" }, { type: "IText", text: "Yassin" }] } }, prints: { front: placement } };
   const file = (name: string) => ({ id: name, name, metadata: { size: 1234 } });
 
   beforeEach(() => {
@@ -117,6 +119,7 @@ describe("finishDesign", () => {
       owner_id: null,
       visitor_id: who.visitorId,
       saved_at: null,
+      size: "6-7",
       print_paths: { front: `${ID}/front.png` },
       preview_path: `${ID}/preview.jpg`,
       asset_paths: [`${ID}/assets/0.png`],
@@ -149,13 +152,18 @@ describe("finishDesign", () => {
     expect(await finishDesign(who, ID, scene)).toEqual({ ok: false, reason: "missing_file" });
   });
 
-  it("refuses a print file that isn't 2953 × 3543", async () => {
+  it("refuses a print file that isn't its placement's size", async () => {
     head = pngHead(500, 600);
     expect(await finishDesign(who, ID, scene)).toEqual({ ok: false, reason: "bad_print" });
   });
 
   it("refuses a scene that points outside the design's files", async () => {
-    const bad = { sides: { front: { objects: [{ type: "Image", src: "https://evil.test/x.png" }] } } };
+    const bad = { ...scene, sides: { front: { objects: [{ type: "Image", src: "https://evil.test/x.png" }] } } };
     expect(await finishDesign(who, ID, bad)).toEqual({ ok: false, reason: "bad_asset" });
+  });
+
+  it("refuses a placement off the tee for its size, or one without a print file", async () => {
+    expect(await finishDesign(who, ID, { ...scene, prints: { front: { ...placement, y: 60 } } })).toEqual({ ok: false, reason: "bad_scene" });
+    expect(await finishDesign(who, ID, { ...scene, prints: { front: placement, back: placement } })).toEqual({ ok: false, reason: "sides_mismatch" });
   });
 });

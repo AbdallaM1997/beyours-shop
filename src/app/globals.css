@@ -18,6 +18,53 @@
 
   --shadow-sticker: 4px 4px 0 #000;
   --shadow-sticker-lg: 6px 6px 0 #000;
+
+  /* Motion: bouncy, sticker-like. All of it stops for prefers-reduced-motion (below). */
+  --ease-bouncy: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
+  --animate-float: float 4.5s ease-in-out infinite;
+  --animate-float-slow: float 6.5s ease-in-out infinite;
+  --animate-sway: sway 6s ease-in-out infinite;
+  --animate-wiggle: wiggle 2.8s ease-in-out infinite;
+  --animate-twinkle: twinkle 2.4s ease-in-out infinite;
+  --animate-pop-in: pop-in 0.5s var(--ease-bouncy) both;
+  --animate-rise: rise 0.55s var(--ease-out-soft) both;
+  --animate-page-in: page-in 0.4s var(--ease-out-soft) backwards;
+
+  @keyframes float {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-12px); }
+  }
+  @keyframes sway {
+    0%, 100% { transform: rotate(-2deg) translateY(0); }
+    50% { transform: rotate(2deg) translateY(-6px); }
+  }
+  @keyframes wiggle {
+    0%, 70%, 100% { transform: rotate(0deg); }
+    76% { transform: rotate(-8deg) scale(1.08); }
+    84% { transform: rotate(7deg) scale(1.08); }
+    92% { transform: rotate(-3deg); }
+  }
+  @keyframes twinkle {
+    0%, 100% { transform: scale(1) rotate(0deg); }
+    50% { transform: scale(1.35) rotate(90deg); }
+  }
+  @keyframes pop-in {
+    from { opacity: 0; transform: scale(0.6) rotate(-4deg); }
+    to { opacity: 1; transform: none; }
+  }
+  @keyframes rise {
+    from { opacity: 0; transform: translateY(18px); }
+    to { opacity: 1; transform: none; }
+  }
+  /* Starts faintly visible, never at 0, so the page's largest text still counts as painted at once (LCP). */
+  @keyframes page-in {
+    from { opacity: 0.35; transform: translateY(14px); }
+  }
+  @keyframes reveal {
+    from { opacity: 0; transform: translateY(48px) scale(0.94) rotate(-1.5deg); }
+    to { opacity: 1; transform: none; }
+  }
 }
 
 /*
@@ -62,4 +109,69 @@ body {
     var(--color-brand-blue) 0deg 12.857deg,
     var(--color-brand-blue-light) 12.857deg 25.714deg
   );
+}
+
+/*
+ * Sections and cards rise into place as they scroll into view, driven by the scroll itself (no
+ * JavaScript; browsers without scroll timelines simply show them). Keyframes use `transform`,
+ * which adds to Tailwind's own translate / rotate / scale properties, so hover lifts still work.
+ */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .reveal {
+      animation: reveal linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 55%;
+    }
+  }
+}
+
+/* Header links: a bouncy underline that draws in from the start side. */
+.nav-link {
+  position: relative;
+  display: inline-block;
+  transition: transform 0.2s var(--ease-bouncy);
+}
+.nav-link::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  bottom: -6px;
+  height: 4px;
+  border-radius: 9999px;
+  background: var(--color-brand-yellow);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 0.3s var(--ease-bouncy);
+}
+[dir="rtl"] .nav-link::after { transform-origin: right; }
+.nav-link:hover { transform: translateY(-2px) rotate(-2deg); }
+.nav-link:hover::after { transform: scaleX(1); }
+
+/* A sticker that tilts and lifts on hover, used on category tiles and the steps. */
+.sticker-hover {
+  transition: transform 0.35s var(--ease-bouncy), box-shadow 0.35s var(--ease-bouncy);
+}
+.sticker-hover:hover {
+  transform: translate(-3px, -5px) rotate(-1.5deg);
+  box-shadow: 10px 10px 0 #000;
+}
+.sticker-hover:nth-child(even):hover { transform: translate(-3px, -5px) rotate(1.5deg); }
+
+/* The see-through checkerboard behind cut-out pictures (AI options, photos without background). */
+@utility bg-checker {
+  background-color: var(--color-paper);
+  background-image: conic-gradient(var(--color-line) 25%, transparent 0 50%, var(--color-line) 0 75%, transparent 0);
+  background-size: 16px 16px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

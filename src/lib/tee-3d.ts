@@ -1,59 +1,45 @@
 /**
- * Geometry and controls for the Studio's 3D tee preview (Figma frame 03b), without three.js so it
- * can be tested. The 3D tee is the flat tee outline (TEE_PATH) puffed up, with each side's print
- * laid on the print area; world units are tee-drawing units / 100, centred on the drawing.
+ * Geometry and controls for the Studio's 3D tee (Figma frame 03b), without three.js so it can be
+ * tested. The tee is a cloth-simulated tee model (public/models/tshirt.glb, "TShirt Basic
+ * Marvelous" by NairoDraw, CC BY 4.0), moved and scaled into the tee coordinates below: y up, the
+ * front faces +z and the wearer's left is +x. Prints are painted on the model's own texture, laid
+ * out by its sewing pattern (tee-pattern.ts), so 2D, 3D and the print files all agree.
  */
-import { PRINT_AREA_ON_TEE, TEE_VIEWBOX } from "./studio";
+import type { StudioView } from "./tee-pattern";
 
-export const WORLD_SCALE = 1 / 100;
+export type Vec3 = { x: number; y: number; z: number };
+const v = (x: number, y: number, z: number): Vec3 => ({ x, y, z });
+const sub = (a: Vec3, b: Vec3) => v(a.x - b.x, a.y - b.y, a.z - b.z);
+const mul = (a: Vec3, k: number) => v(a.x * k, a.y * k, a.z * k);
 
-export type PathCommand =
-  | { op: "M" | "L"; x: number; y: number }
-  | { op: "Q"; cx: number; cy: number; x: number; y: number }
-  | { op: "Z" };
+// ——— The tee model ———
 
 /**
- * The tee outline's SVG path (absolute M, L, Q and Z only) in world units: centred on the
- * drawing, y pointing up.
+ * The model's raw positions (centimetres, y up, front +z) run from the hem at y 100 to the back of
+ * the neck at y 166. They are scaled so the tee stands from y −1.9 to 1.78, as the flat drawing
+ * does, and centred front to back.
  */
-export function teePathCommands(d: string): PathCommand[] {
-  const tokens = d.match(/[MLQZ]|-?\d*\.?\d+/gi) ?? [];
-  const out: PathCommand[] = [];
-  const pt = (x: string, y: string) => ({ x: (Number(x) - TEE_VIEWBOX.width / 2) * WORLD_SCALE, y: (TEE_VIEWBOX.height / 2 - Number(y)) * WORLD_SCALE });
-  for (let i = 0; i < tokens.length; ) {
-    const op = tokens[i++].toUpperCase();
-    if (op === "M" || op === "L") {
-      out.push({ op, ...pt(tokens[i], tokens[i + 1]) });
-      i += 2;
-    } else if (op === "Q") {
-      const c = pt(tokens[i], tokens[i + 1]);
-      out.push({ op, cx: c.x, cy: c.y, ...pt(tokens[i + 2], tokens[i + 3]) });
-      i += 4;
-    } else if (op === "Z") {
-      out.push({ op });
-    } else {
-      throw new Error(`Unsupported path command "${op}"`);
-    }
-  }
-  return out;
-}
+export const TEE_MODEL = {
+  url: "/models/tshirt.glb",
+  scale: 3.68 / 66,
+  /** Model point (cm) that lands on the tee's origin. */
+  origin: v(0, 100 + 1.9 / (3.68 / 66), -1.05),
+  /** Material names: the collar rib (plain, no prints) and the neck label. */
+  collar: "FABRIC_2",
+  label: "FABRIC_4",
+  credit: { title: "TShirt Basic Marvelous", author: "NairoDraw", url: "https://sketchfab.com/3d-models/tshirt-basic-marvelous-61ac2653467c4ac688a4a05af7844a55", license: "CC BY 4.0" },
+} as const;
 
-/** Centre and size of the print area on the 3D tee, in world units. */
-export function printAreaWorld() {
-  const a = PRINT_AREA_ON_TEE;
-  return {
-    x: (a.x + a.width / 2 - TEE_VIEWBOX.width / 2) * WORLD_SCALE,
-    y: (TEE_VIEWBOX.height / 2 - (a.y + a.height / 2)) * WORLD_SCALE,
-    width: a.width * WORLD_SCALE,
-    height: a.height * WORLD_SCALE,
-  };
-}
+/** A model point (cm) in tee coordinates. */
+export const modelToTee = (p: Vec3): Vec3 => mul(sub(p, TEE_MODEL.origin), TEE_MODEL.scale);
 
-/** Thickness of the puffed-up tee, in world units: body depth and the rounded edge. */
-export const TEE_DEPTH = 0.18;
-export const TEE_BEVEL = { thickness: 0.12, size: 0.08, segments: 6 } as const;
-/** The print sits just above the front (and back) face so it never flickers into the fabric. */
-export const PRINT_OFFSET = TEE_DEPTH / 2 + TEE_BEVEL.thickness + 0.004;
+/** The chest and the upper back on the model's surface: where the camera looks when zoomed in. */
+export const VIEW_FOCUS: Record<StudioView, Vec3> = { front: v(0, 0.35, 0.67), back: v(0, 0.35, -0.75) };
+
+/** The turn that shows a side to the camera (degrees, as the angle slider reads). */
+export const VIEW_FACING: Record<StudioView, number> = { front: 0, back: 180 };
+
+// ——— Turning and zooming ———
 
 /** Quick turns from the frame: degrees the tee is turned (0 = front facing you). */
 export const VIEW_ANGLES = [
@@ -87,7 +73,7 @@ export function viewAt(angle: number): ViewId | null {
   return VIEW_ANGLES.find((v) => Math.abs(shortestTurn(a, v.angle)) < 1)?.id ?? null;
 }
 
-export const ZOOM = { min: 0.8, max: 1.6, step: 0.2, initial: 1 } as const;
+export const ZOOM = { min: 0.8, max: 2.2, step: 0.2, initial: 1 } as const;
 export const clampZoom = (z: number) => Math.min(ZOOM.max, Math.max(ZOOM.min, Math.round(z * 10) / 10));
 
 /** Degrees the tee turns per second while auto-spin is on. */

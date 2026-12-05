@@ -3,13 +3,16 @@
 import { useLocale, useTranslations } from "next-intl";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { cart } from "@/components/cart/cart-store";
+import { burst, flyToCart } from "@/components/motion/effects";
 import { customPrintPrice } from "@/lib/custom-tee";
 import { formatNumber } from "@/lib/price";
 import { colorToken, type TeeColor } from "@/lib/products";
 import { STICKERS } from "@/lib/studio";
+import { areasOf, isSleevePart } from "@/lib/tee-pattern";
 import type { StudioStyle } from "@/server/ai/guard";
 import type { CustomTeeOffer } from "@/server/custom-tee";
 import type { EditableDesign } from "@/server/designs";
+import { cutOutOptions, cutOutPhoto } from "./cutout";
 import type { EditorState, StudioEditor } from "./editor";
 import { IdeaPanel, type IdeaTab, type Option } from "./IdeaPanel";
 import { checkPhoto, readPhoto, toApiImage } from "./photo";
@@ -20,7 +23,17 @@ import { TeePanel } from "./TeePanel";
 
 type AiReply = { images?: { mimeType: string; data: string }[]; remaining?: number; reason?: string };
 
-const EMPTY: EditorState = { side: "front", layers: [], selectedId: null, canUndo: false, canRedo: false, empty: true, printSides: 0, revision: 0 };
+const EMPTY: EditorState = {
+  view: "front",
+  layers: [],
+  selectedId: null,
+  canUndo: false,
+  canRedo: false,
+  empty: true,
+  printed: [],
+  counts: { front: 0, back: 0 },
+  revision: 0,
+};
 
 type Props = {
   aiAvailable: boolean;
@@ -54,7 +67,8 @@ export function Studio({ aiAvailable, limit, signedIn, initial, loadFailed, offe
   const [color, setColor] = useState<TeeColor>(initial?.color ?? "blue");
   const [size, setSize] = useState(initial?.size ?? "6-7");
   const [remaining, setRemaining] = useState<number | null>(null);
-  const [busy, setBusy] = useState<"generate" | "change" | null>(null);
+  const [busy, setBusy] = useState<"generate" | "change" | "cutout" | null>(null);
+  const [cutError, setCutError] = useState<"none" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [options, setOptions] = useState<Option[]>([]);
   const [optionKind, setOptionKind] = useState<"ai" | "cartoon">("ai");
@@ -64,6 +78,8 @@ export function Studio({ aiAvailable, limit, signedIn, initial, loadFailed, offe
   const [saveError, setSaveError] = useState<string | null>(loadFailed ? t("save.loadFailed") : null);
   const [opened, setOpened] = useState(false);
   const [addedId, setAddedId] = useState<string | null>(null);
+  const stageRef = useRef<HTMLElement>(null);
+  const saveRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!aiAvailable) return;
@@ -77,7 +93,8 @@ export function Studio({ aiAvailable, limit, signedIn, initial, loadFailed, offe
     (ed: StudioEditor) => {
       editor.current = ed;
       if (!initial) return;
-      void ed.loadScene(initial.scene).then(async () => {
+      ed.setSize(initial.size);
+      void ed.loadScene(initial.scene, initial.size).then(async () => {
         setOpened(true);
         // An unchanged reopened design is already saved: Add to cart uses it as it is.
         if (!initial.previewUrl) return;
@@ -94,6 +111,9 @@ export function Studio({ aiAvailable, limit, signedIn, initial, loadFailed, offe
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
   );
+
+  // Prints are made for the chosen size, and pictures are checked for sharpness at it.
+  useEffect(() => editor.current?.setSize(size), [size]);
 
   // Free the local preview picture when it's replaced or the Studio closes.
   useEffect(() => () => void (saved?.previewUrl.startsWith("blob:") && URL.revokeObjectURL(saved.previewUrl)), [saved]);
@@ -126,6 +146,7 @@ export function Studio({ aiAvailable, limit, signedIn, initial, loadFailed, offe
         size,
       };
       setSaved(mark);
+      burst(saveRef.current, { count: 14, distance: 90 });
       return mark;
     } catch (err) {
       console.error("save failed", err);
@@ -138,9 +159,13 @@ export function Studio({ aiAvailable, limit, signedIn, initial, loadFailed, offe
 
   // Custom tee for the chosen colour and size: the blank's stock and the price for the printed sides.
   const variant = offer?.variants.find((v) => v.color === color && v.size === size);
-  const print = offer ? customPrintPrice(Math.max(1, state.printSides), offer) : null;
+  // Priced by where the ink is (body, back, each sleeve); as the front alone until something is on the tee.
+  const areas = state.printed.length ? areasOf(state.printed) : (["front"] as const);
+  const print = offer ? customPrintPrice(areas, offer) : null;
+  const sleevesOff = !!offer?.onSale && offer.sleevePrice === null && state.printed.some(isSleevePart);
   const order: OrderOffer = {
     onSale: !!offer?.onSale && print !== null,
+    noSleeves: sleevesOff,
     price: offer && print !== null ? offer.blankPrice + print : null,
     soldOut: !variant || variant.stock < 1,
     added: !dirty && !!saved && addedId === saved.id,
@@ -151,6 +176,7 @@ export function Studio({ aiAvailable, limit, signedIn, initial, loadFailed, offe
     // Save first if the design changed: the cart line points at a saved design.
     const mark = !dirty && saved ? saved : await onSave();
     if (!mark) return;
+    void flyToCart(stageRef.current?.querySelector("[aria-busy]") ?? stageRef.current, mark.previewData);
     cart.add({
       variantId: variant.id,
       slug: "custom-tee",
@@ -206,15 +232,35 @@ export function Studio({ aiAvailable, limit, signedIn, initial, loadFailed, offe
       style: input.style,
       image: input.tab === "cartoon" && photo ? toApiImage(photo) : undefined,
     });
+    if (!data?.images) return setBusy(null);
+    // Shown and placed as bare artwork: the white background cut away, mockups left out.
+    const srcs = await cutOutOptions(data.images.map((img) => `data:${img.mimeType};base64,${img.data}`));
     setBusy(null);
-    if (!data?.images) return;
     setOptionKind(input.tab === "cartoon" ? "cartoon" : "ai");
-    setOptions(data.images.map((img, i) => ({ src: `data:${img.mimeType};base64,${img.data}`, n: i + 1 })));
+    setOptions(srcs.map((src, i) => ({ src, n: i + 1 })));
   }
 
   async function onPick(o: Option) {
     const name = t(optionKind === "cartoon" ? "tee.layerCartoon" : "tee.layerAi", { n: formatNumber(o.n, locale) });
     await editor.current?.addImage(o.src, "ai", name, { removeBackground: true, fraction: 0.62 });
+  }
+
+  // A "couldn't remove" note belongs to the photo it was about.
+  useEffect(() => setCutError(null), [state.selectedId]);
+
+  /** Remove a photo layer's background in the browser (people, or a plain background). */
+  async function onRemoveBackground(id: string) {
+    const picture = editor.current?.imageOf(id);
+    if (!picture) return;
+    setCutError(null);
+    setBusy("cutout");
+    try {
+      const result = await cutOutPhoto(picture);
+      if (result.canvas) editor.current?.setCutOut(id, result.canvas);
+      else setCutError("none");
+    } finally {
+      setBusy(null);
+    }
   }
 
   async function onChangeImage(instruction: string) {
@@ -235,7 +281,7 @@ export function Studio({ aiAvailable, limit, signedIn, initial, loadFailed, offe
           aiAvailable={aiAvailable}
           remaining={remaining}
           limit={limit}
-          busy={busy}
+          busy={busy === "cutout" ? null : busy}
           error={error}
           options={options}
           canChange={selected?.kind === "ai"}
@@ -247,7 +293,7 @@ export function Studio({ aiAvailable, limit, signedIn, initial, loadFailed, offe
         />
       </section>
 
-      <section className="order-1 lg:order-2 lg:px-6 lg:py-8">
+      <section ref={stageRef} className="order-1 lg:order-2 lg:px-6 lg:py-8">
         <StudioStage color={colorToken(color)} state={state} onReady={onReady} onChange={setState} />
       </section>
 
@@ -270,8 +316,11 @@ export function Studio({ aiAvailable, limit, signedIn, initial, loadFailed, offe
           onPhoto={(file) => onPhoto(file, "layer")}
           onText={(text, done) => editor.current?.setText(text, done)}
           onTextColor={(c) => editor.current?.setTextColor(c)}
+          onRemoveBackground={(id) => void onRemoveBackground(id)}
+          cutting={busy === "cutout"}
+          cutError={cutError}
         />
-        <div className="mt-5 flex flex-col gap-3">
+        <div ref={saveRef} className="mt-5 flex flex-col gap-3">
           {opened && dirty && <p className="rounded-2xl bg-mist p-3 text-sm">{t("save.opened")}</p>}
           <SaveBox
             empty={state.empty}

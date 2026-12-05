@@ -1,9 +1,10 @@
 import "server-only";
-import { PRINT_BUCKET, UPLOADS_BUCKET, type DesignScene } from "@/lib/design";
+import { PRINT_BUCKET, printPartsOf, UPLOADS_BUCKET, type DesignScene } from "@/lib/design";
 import { activeOrders, layerReport, printFileName, type DesignStatus, type LayerInfo, type QueueTab } from "@/lib/design-review";
 import type { OrderStatus, PaymentStatus } from "@/lib/order-status";
 import type { PaymentMethod } from "@/lib/checkout";
-import { STUDIO_SIDES, type StudioSide } from "@/lib/studio";
+import { PRINT_AREAS_CM, PRINT_DPI } from "@/lib/studio";
+import { isSleevePart, type Placement, type PrintPart } from "@/lib/tee-pattern";
 import { createServiceClient } from "@/lib/supabase/server";
 
 /** Signed links on the review pages last 30 minutes; print files are only fetched when opened. */
@@ -68,7 +69,8 @@ export type QueueItem = {
   status: DesignStatus;
   color: string;
   size: string;
-  sides: StudioSide[];
+  /** The print files (whole-tee parts, or the old areas, which share their names). */
+  parts: PrintPart[];
   previewUrl: string | null;
   createdAt: string;
   reviewedAt: string | null;
@@ -110,7 +112,7 @@ export async function listDesignQueue(tab: QueueTab, limit = 60): Promise<{ item
       status: r.status,
       color: r.color,
       size: r.size,
-      sides: STUDIO_SIDES.filter((s) => !!(r.print_paths as Record<string, string>)?.[s]),
+      parts: printPartsOf(r.print_paths as Record<string, string>),
       previewUrl: signed?.find((s) => s.path === r.preview_path)?.signedUrl ?? null,
       createdAt: r.created_at,
       reviewedAt: r.reviewed_at,
@@ -120,7 +122,14 @@ export async function listDesignQueue(tab: QueueTab, limit = 60): Promise<{ item
   };
 }
 
-export type PrintFile = { side: StudioSide; viewUrl: string | null; downloadUrl: string | null; fileName: string };
+/** A print file with where it goes: whole-tee designs carry their placement; old ones are a fixed area at 300 DPI. */
+export type PrintFile = { part: PrintPart; viewUrl: string | null; downloadUrl: string | null; fileName: string; placement: Placement };
+
+/** The fixed print areas of designs saved before the whole-tee Studio (front / back 25 × 30 cm, sleeves 8 × 8 cm). */
+function oldAreaPlacement(part: PrintPart): Placement {
+  const cm = PRINT_AREAS_CM[isSleevePart(part) ? "leftSleeve" : "front"];
+  return { x: -cm.width / 2, y: 0, width: cm.width, height: cm.height, dpi: PRINT_DPI };
+}
 
 export type DesignForReview = QueueItem & {
   savedAt: string | null;
@@ -147,22 +156,24 @@ export async function getDesignForReview(id: string): Promise<DesignForReview | 
 
   const orders = ordersOf(r.order_items as ItemRow[]);
   const numbers = activeOrders(orders).map((o) => o.number);
-  const printPaths = (r.print_paths ?? {}) as Partial<Record<StudioSide, string>>;
-  const sides = STUDIO_SIDES.filter((s) => !!printPaths[s]);
+  const printPaths = (r.print_paths ?? {}) as Partial<Record<PrintPart, string>>;
+  const parts = printPartsOf(printPaths);
+  const scene = (r.canvas_json ?? { sides: {} }) as DesignScene;
   const assets: string[] = r.asset_paths ?? [];
   const uploads = r.preview_path ? [r.preview_path, ...assets] : assets;
 
   const [printFiles, { data: signedUploads }, reviewer] = await Promise.all([
     Promise.all(
-      sides.map(async (side): Promise<PrintFile> => {
-        const path = printPaths[side]!;
-        const fileName = printFileName(side, numbers, r.id);
+      parts.map(async (part): Promise<PrintFile> => {
+        const path = printPaths[part]!;
+        const fileName = printFileName(part, numbers, r.id);
         const bucket = db.storage.from(PRINT_BUCKET);
         const [view, download] = await Promise.all([
           bucket.createSignedUrl(path, SIGNED_SECONDS),
           bucket.createSignedUrl(path, SIGNED_SECONDS, { download: fileName }),
         ]);
-        return { side, fileName, viewUrl: view.data?.signedUrl ?? null, downloadUrl: download.data?.signedUrl ?? null };
+        const placement = (scene.layout === "tee" && scene.prints?.[part]) || oldAreaPlacement(part);
+        return { part, fileName, placement, viewUrl: view.data?.signedUrl ?? null, downloadUrl: download.data?.signedUrl ?? null };
       }),
     ),
     uploads.length ? db.storage.from(UPLOADS_BUCKET).createSignedUrls(uploads, SIGNED_SECONDS) : Promise.resolve({ data: [] }),
@@ -175,7 +186,7 @@ export async function getDesignForReview(id: string): Promise<DesignForReview | 
     status: r.status,
     color: r.color,
     size: r.size,
-    sides,
+    parts,
     previewUrl: r.preview_path ? url(r.preview_path) : null,
     createdAt: r.created_at,
     savedAt: r.saved_at,
@@ -184,7 +195,7 @@ export async function getDesignForReview(id: string): Promise<DesignForReview | 
     reviewNote: r.review_note,
     orders,
     printFiles,
-    layers: layerReport((r.canvas_json ?? { sides: {} }) as DesignScene),
+    layers: layerReport(scene, r.size),
     assetUrls: assets.map(url).filter((u): u is string => !!u),
   };
 }

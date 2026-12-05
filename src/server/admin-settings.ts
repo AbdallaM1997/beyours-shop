@@ -14,14 +14,23 @@ export async function saveCustomPrices(_prev: PricesFormState, formData: FormDat
   const staff = await getStaff();
   if (staff?.role !== "owner") return { error: "Only the owner can change prices." };
 
-  const values = { printPrice: String(formData.get("printPrice") ?? ""), secondSidePrice: String(formData.get("secondSidePrice") ?? "") };
+  const values = {
+    printPrice: String(formData.get("printPrice") ?? ""),
+    secondSidePrice: String(formData.get("secondSidePrice") ?? ""),
+    sleevePrice: String(formData.get("sleevePrice") ?? ""),
+  };
   const parsed = parsePrintPricesForm(values);
   if (!parsed.ok) return { error: "Please fix the highlighted fields.", fields: parsed.fields, values };
 
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("shop_settings")
-    .update({ custom_print_price: parsed.prices.printPrice, custom_second_side_price: parsed.prices.secondSidePrice, updated_by: staff.id })
+    .update({
+      custom_print_price: parsed.prices.printPrice,
+      custom_second_side_price: parsed.prices.secondSidePrice,
+      custom_sleeve_price: parsed.prices.sleevePrice,
+      updated_by: staff.id,
+    })
     .eq("id", 1)
     .select("id");
   if (error || !data?.length) return { error: "Couldn't save the prices.", values };

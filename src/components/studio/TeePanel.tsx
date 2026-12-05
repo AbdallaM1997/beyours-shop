@@ -22,15 +22,19 @@ type Props = {
   onPhoto: (file: File) => void;
   onText: (text: string, done: boolean) => void;
   onTextColor: (color: string) => void;
+  onRemoveBackground: (id: string) => void;
+  /** Removing a photo's background: busy, and why it didn't work. */
+  cutting: boolean;
+  cutError: "none" | null;
 };
 
-const pill = "rounded-full border-2 px-3 py-1 text-sm font-bold";
+const pill = "rounded-full border-2 px-3 py-1 text-sm font-bold transition-transform duration-200 ease-bouncy hover:-translate-y-0.5 active:scale-90";
 const iconButton = "flex size-7 items-center justify-center rounded-full text-sm hover:bg-mist disabled:opacity-30";
 
 export function TeePanel(p: Props) {
   const t = useTranslations("studio.tee");
   const tc = useTranslations("product.colors");
-  const side = useTranslations("studio.canvas")(p.state.side);
+  const side = useTranslations("studio.canvas")(p.state.view);
   const locale = useLocale() as "en" | "ar";
   const [stickers, setStickers] = useState(false);
   const photoId = useId();
@@ -54,7 +58,7 @@ export function TeePanel(p: Props) {
               aria-pressed={p.color === c}
               onClick={() => p.onColor(c)}
               style={{ background: colorToken(c) }}
-              className={cn("size-8 rounded-full border-2 border-ink", p.color === c && "ring-2 ring-brand-pink ring-offset-2")}
+              className={cn("size-8 rounded-full border-2 border-ink transition-transform duration-300 ease-bouncy hover:-rotate-12 hover:scale-110", p.color === c && "scale-110 ring-2 ring-brand-pink ring-offset-2")}
             />
           ))}
         </div>
@@ -80,7 +84,9 @@ export function TeePanel(p: Props) {
       </fieldset>
 
       <section className="flex flex-col gap-2">
-        <h3 className="text-sm font-bold">{t("layers")}</h3>
+        <h3 className="text-sm font-bold">
+          {t("layers")} <span className="font-normal text-muted">· {side}</span>
+        </h3>
         {p.state.layers.length === 0 ? (
           <p className="text-sm text-muted">{t("noLayers", { side })}</p>
         ) : (
@@ -124,7 +130,7 @@ export function TeePanel(p: Props) {
                   p.onAddSticker(s.id);
                   setStickers(false);
                 }}
-                className="flex size-16 items-center justify-center rounded-2xl border-2 border-line bg-mist p-2 hover:border-ink"
+                className="flex size-16 animate-pop-in items-center justify-center rounded-2xl border-2 border-line bg-mist p-2 transition-transform duration-300 ease-bouncy hover:-rotate-6 hover:scale-110 hover:border-ink"
               >
                 {/* eslint-disable-next-line @next/next/no-img-element -- small brand sticker */}
                 <img src={s.src} alt={t(`sticker.${s.id}`)} className="max-h-full max-w-full" />
@@ -163,6 +169,32 @@ export function TeePanel(p: Props) {
         </section>
       )}
 
+      {selected?.kind === "photo" && (
+        <section className="flex flex-col items-start gap-2 rounded-2xl bg-mist p-3">
+          <p className="text-sm font-bold">{t("photoTools")}</p>
+          {selected.cutOut ? (
+            <p className="text-sm font-bold">✓ {t("bgRemoved")}</p>
+          ) : (
+            <button
+              type="button"
+              disabled={p.cutting}
+              aria-busy={p.cutting}
+              onClick={() => p.onRemoveBackground(selected.id)}
+              className={cn(pill, "border-ink bg-brand-yellow shadow-[2px_2px_0_#000] disabled:opacity-60")}
+            >
+              <span aria-hidden="true">✂️ </span>
+              {p.cutting ? t("removingBg") : t("removeBg")}
+            </button>
+          )}
+          {p.cutError ? (
+            <p role="alert" className="text-sm font-bold text-brand-pink">
+              {t("bgNone")}
+            </p>
+          ) : (
+            !selected.cutOut && <p className="text-xs text-muted">{t("removeBgHint")}</p>
+          )}
+        </section>
+      )}
     </div>
   );
 }
@@ -172,7 +204,7 @@ function LayerRow({ layer, first, last, selected, onSelect, onToggle, onRemove, 
   const name = layer.kind === "text" ? t("layerText", { text: layer.text?.trim() ?? "" }) : layer.name;
   const icon = { ai: "✦", text: "T", sticker: "★", photo: "▣" }[layer.kind];
   return (
-    <li className={cn("flex items-center gap-1 rounded-2xl border-2 bg-paper ps-3 pe-1", selected ? "border-ink" : "border-line")}>
+    <li className={cn("flex animate-pop-in items-center gap-1 rounded-2xl border-2 bg-paper ps-3 pe-1 transition-transform", selected ? "scale-[1.02] border-ink shadow-[3px_3px_0_var(--color-brand-lime)]" : "border-line")}>
       <button type="button" onClick={() => onSelect(layer.id)} className={cn("flex min-w-0 flex-1 flex-col py-1.5 text-start text-sm", !layer.visible && "opacity-50")}>
         <span className="truncate font-bold">
           <span aria-hidden="true">{icon} </span>

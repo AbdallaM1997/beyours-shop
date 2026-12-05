@@ -41,6 +41,9 @@ performance pass. What's left is mostly real content, live accounts and a deploy
       **print price is empty**, so custom tees can't be bought yet. In Admin → Products set the
       blank's price and stock per size × colour and tick "Show in the shop". Then in Admin →
       Settings set the print price (and the extra for a second side, now 0).
+- [ ] Sleeve prints (8 × 8 cm on each sleeve) need migration `0012_sleeve_prints.sql` on the live
+      database (`supabase db push --remote`), then a **sleeve price** in Admin → Settings. Until it
+      is set, designs with a sleeve print can be saved but not ordered.
 
 ### Test data — You decide, then Code
 
