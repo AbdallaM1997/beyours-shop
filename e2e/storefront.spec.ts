@@ -67,7 +67,7 @@ test.describe("shop", () => {
 });
 
 // Every storefront page must fit a 375px phone without sideways scrolling, in both directions.
-const PAGES = ["", "/shop", "/product/thunder-kid-tee", "/cart", "/checkout", "/size-guide", "/shipping", "/faq", "/login"];
+const PAGES = ["", "/shop", "/product/thunder-kid-tee", "/cart", "/checkout", "/size-guide", "/shipping", "/faq", "/login", "/privacy", "/terms"];
 for (const locale of ["ar", "en"]) {
   test(`${locale} pages load without sideways scrolling`, async ({ page }) => {
     for (const path of PAGES) {
@@ -139,4 +139,22 @@ test("pages that load in the browser don't jump", async ({ page }) => {
     const cls = await page.evaluate(() => (window as unknown as { __cls: number }).__cls);
     expect(cls, `${path} layout shift`).toBeLessThan(0.1);
   }
+});
+
+test.describe("privacy policy and terms", () => {
+  test("are linked from the footer and shown as drafts until approved", async ({ page, request }) => {
+    await page.goto("/en");
+    await page.getByRole("contentinfo").getByRole("link", { name: "Privacy policy" }).click();
+    await expect(page).toHaveURL(/\/en\/privacy$/);
+    await expect(page.getByRole("heading", { level: 1, name: "Privacy policy" })).toBeVisible();
+    await expect(page.getByRole("note")).toContainText("Draft");
+    await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
+
+    await page.goto("/ar/terms");
+    await expect(page.getByRole("heading", { level: 1, name: "شروط البيع" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 2, name: /^١\. / })).toBeVisible();
+
+    // Drafts stay out of the sitemap.
+    expect(await (await request.get("/sitemap.xml")).text()).not.toContain("/privacy");
+  });
 });

@@ -22,6 +22,8 @@ export function Footer() {
         { label: t("sizeGuide"), href: "/size-guide" },
         { label: t("shipping"), href: "/shipping" },
         { label: t("faq"), href: "/faq" },
+        { label: t("privacy"), href: "/privacy" },
+        { label: t("terms"), href: "/terms" },
         // TODO: link to the BeYours WhatsApp number once it's confirmed.
         { label: t("whatsapp") },
       ],

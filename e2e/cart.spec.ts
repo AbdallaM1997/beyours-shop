@@ -43,6 +43,8 @@ test("checkout asks for the missing details without placing an order", async ({ 
   await expect(page.getByLabel("Mobile number")).toBeVisible();
   await expect(page.getByRole("main").getByText("Cash on delivery")).toBeVisible();
 
+  await expect(page.getByRole("main").getByRole("link", { name: "terms of sale" })).toHaveAttribute("href", "/en/terms");
+  await expect(page.getByRole("main").getByRole("link", { name: "privacy policy" })).toHaveAttribute("href", "/en/privacy");
   await page.getByRole("button", { name: "Place order" }).click();
   await expect(page.getByRole("main").getByRole("alert")).toContainText("Some details need a fix");
   await expect(page.getByLabel("Full name")).toHaveAttribute("aria-invalid", "true");

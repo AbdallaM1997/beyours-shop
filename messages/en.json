@@ -238,7 +238,9 @@
     "whatsapp": "Contact on WhatsApp",
     "cod": "Cash on delivery",
     "cards": "Visa / Mastercard",
-    "wallets": "Mobile wallets"
+    "wallets": "Mobile wallets",
+    "privacy": "Privacy policy",
+    "terms": "Terms of sale"
   },
   "shop": {
     "title": "Shop",
@@ -474,6 +476,171 @@
     "refunded": {
       "subject": "Refund for order #{number}",
       "body": "We refunded {total} for your order. It can take a few days to show on your card or wallet."
+    }
+  },
+  "legal": {
+    "updated": "Last updated: {date}",
+    "draftNote": "Draft: this wording is waiting for the owner's review (and ideally a lawyer's) before launch. Items in [brackets] still need filling in.",
+    "privacyLink": "Privacy policy",
+    "termsLink": "Terms of sale",
+    "checkoutAgree": "By placing your order you agree to our <terms>terms of sale</terms> and <privacy>privacy policy</privacy>.",
+    "privacy": {
+      "title": "Privacy policy",
+      "intro": "This page explains what BeYours collects when you shop or use the Design Studio, why, who sees it, and how to ask us to change or delete it.",
+      "sections": [
+        {
+          "title": "Who we are",
+          "body": [
+            "BeYours is a kids' clothing brand in Egypt, run by [legal name of the business], [registered address]. For anything about your data, contact us at [contact email] or on WhatsApp at [WhatsApp number]."
+          ]
+        },
+        {
+          "title": "What we collect",
+          "body": [
+            "When you order: your name, mobile number, email (optional for cash on delivery), delivery address, notes for the courier and what you ordered.",
+            "When you log in: the email address or mobile number you log in with, and your order history and saved designs.",
+            "In the Design Studio: the ideas you type, photos you upload and the designs you save.",
+            "Payments by card or mobile wallet happen on Paymob's secure page. We never see or store your card number; we only keep Paymob's payment reference and the amount.",
+            "To stop misuse of the Studio we keep a coded (hashed) version of your IP address, which can't be turned back into the address, and a visitor cookie."
+          ]
+        },
+        {
+          "title": "Kids' photos",
+          "body": [
+            "Photos are uploaded by a parent or guardian and are used only to make your design. They are kept in private storage that only you (through your design) and our team can open.",
+            "To turn a photo into a cartoon or change a picture, it is sent to Google's AI service. Our team looks at each custom design before it is printed.",
+            "Photos and designs that no order uses are deleted after 30 days. Photos in a design you ordered are kept with that order for [how long, e.g. 1 year] so we can reprint or answer questions.",
+            "Please only upload photos you have the right to use, and don't upload photos of other people's children without their parents' permission."
+          ]
+        },
+        {
+          "title": "How we use it",
+          "body": [
+            "To prepare, print and deliver your order, and to contact you about it by phone, WhatsApp or email.",
+            "To check designs before printing, and to keep the Studio safe (daily limits and automatic safety checks).",
+            "To keep the records the law asks a shop to keep.",
+            "We don't sell your data, and we don't use advertising or tracking cookies."
+          ]
+        },
+        {
+          "title": "Who we share it with",
+          "body": [
+            "Only the companies we need to run the shop: the courier (name, phone and address to deliver), Paymob (payments), Google (Studio ideas and photos, to draw pictures and check they're safe), Supabase (our database and file storage), Vercel (hosting the website) and Resend (order emails).",
+            "Some of these companies store or process data outside Egypt. We share only what each one needs."
+          ]
+        },
+        {
+          "title": "How long we keep it",
+          "body": [
+            "Uploaded photos and designs that no order uses: 30 days. Unfinished uploads: 1 day.",
+            "Orders, addresses and payment records: [period required by law, e.g. 5 years].",
+            "Ideas typed in the Studio (kept to apply daily limits and check safety): [period, e.g. 90 days].",
+            "Your account: until you ask us to delete it."
+          ]
+        },
+        {
+          "title": "Cookies and your browser",
+          "body": [
+            "We use only cookies the shop needs to work: one that keeps you logged in, a visitor cookie (by_vid, kept for a year) that applies the Studio's daily limits, and one that remembers your language.",
+            "Your cart and the pictures of your designs in it are kept in your own browser. Clearing your browser data removes them."
+          ]
+        },
+        {
+          "title": "Your rights",
+          "body": [
+            "Under Egypt's Personal Data Protection Law (no. 151 of 2020) you can ask for a copy of your data, ask us to correct it, or ask us to delete it, except what we must keep by law. Contact us at [contact email] and we'll reply within [number] days."
+          ]
+        },
+        {
+          "title": "Children",
+          "body": [
+            "BeYours sells clothes for kids, but orders and accounts are for parents and guardians. Children shouldn't place orders or create accounts on their own."
+          ]
+        },
+        {
+          "title": "Changes",
+          "body": [
+            "If we change this policy we'll update the date at the top of this page."
+          ]
+        }
+      ]
+    },
+    "terms": {
+      "title": "Terms of sale",
+      "intro": "These terms apply when you use the BeYours website and place an order. By placing an order you agree to them.",
+      "sections": [
+        {
+          "title": "Who we are",
+          "body": [
+            "The BeYours website is run by [legal name of the business], [registered address], [commercial registration / tax number]. Contact: [contact email], WhatsApp [WhatsApp number]."
+          ]
+        },
+        {
+          "title": "Prices and orders",
+          "body": [
+            "Prices are in Egyptian pounds and [include / don't include] VAT. The delivery fee depends on your governorate and is shown at checkout before you pay.",
+            "A cash-on-delivery order is placed when you confirm it; a card or wallet order is placed once the payment goes through. We'll confirm by email if you gave one.",
+            "If a tee runs out or a price was shown by mistake, we may cancel the order and refund anything you paid in full."
+          ]
+        },
+        {
+          "title": "Payment",
+          "body": [
+            "You can pay cash on delivery, or by card or mobile wallet through Paymob. Refunds for online payments go back to the same card or wallet."
+          ]
+        },
+        {
+          "title": "Delivery",
+          "body": [
+            "Delivery usually takes 2–4 days; custom designs take 1–2 extra days because we check and print each one. These times are estimates.",
+            "Please check your parcel when it arrives and tell us within [number] days if anything is wrong."
+          ]
+        },
+        {
+          "title": "Custom designs",
+          "body": [
+            "You must have the right to use every photo, picture and text you put on a tee. You keep those rights; you allow us to use them only to make and deliver your order.",
+            "We can't print real brands, logos, known cartoon characters, or anything hurtful or unsuitable for children. Every custom design is checked before printing: we may ask you to change it, or cancel the order with a full refund.",
+            "Pictures made by the AI may not be perfect, and printed colours can look slightly different from your screen."
+          ]
+        },
+        {
+          "title": "Returns and refunds",
+          "body": [
+            "Ready-made tees can be returned within 14 days if unworn and unwashed. Custom designs are printed just for you, so they can only be returned if they arrive damaged or misprinted. [Who pays return delivery, and how cash-on-delivery refunds are paid.]"
+          ]
+        },
+        {
+          "title": "Design Studio",
+          "body": [
+            "The Studio's AI is free to try with a daily limit. We may block requests that break these terms."
+          ]
+        },
+        {
+          "title": "Accounts",
+          "body": [
+            "You log in with a link or code sent to your email or phone; keep access to them safe. We may suspend accounts that misuse the shop."
+          ]
+        },
+        {
+          "title": "Our responsibility",
+          "body": [
+            "As far as Egyptian law allows, our responsibility for an order is limited to what you paid for it. Nothing here limits your rights under the Consumer Protection Law (no. 181 of 2018)."
+          ]
+        },
+        {
+          "title": "Law",
+          "body": [
+            "These terms are governed by the laws of Egypt."
+          ]
+        },
+        {
+          "title": "Changes",
+          "body": [
+            "If we change these terms we'll update the date at the top. The terms in place when you ordered apply to that order."
+          ]
+        }
+      ]
     }
   }
 }

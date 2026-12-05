@@ -34,6 +34,12 @@ describe("sitemap", () => {
     expect(entries.some((e) => /cart|checkout|account|admin/.test(e.url))).toBe(false);
   });
 
+  it("adds approved extra pages at low priority", () => {
+    const entries = sitemapEntries(BASE, [], ["/privacy", "/terms"]);
+    expect(entries).toHaveLength((6 + 2) * 2);
+    expect(entries.find((e) => e.url === `${BASE}/en/terms`)).toMatchObject({ priority: 0.2, changeFrequency: "monthly" });
+  });
+
   it("keeps personal and staff pages out of search", () => {
     expect(PRIVATE_PATHS).toEqual(expect.arrayContaining(["/admin", "/api", "/ar/checkout", "/en/order", "/en/account", "/ar/cart"]));
   });
