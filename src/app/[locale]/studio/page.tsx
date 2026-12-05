@@ -3,7 +3,7 @@ import { hasLocale } from "next-intl";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { routing } from "@/i18n/routing";
 import { pageMetadata } from "@/lib/seo";
-import { StudioLoader } from "@/components/studio/StudioLoader";
+import { Studio } from "@/components/studio/Studio";
 import { aiConfigured } from "@/server/ai/client";
 import { DAILY_LIMIT } from "@/server/ai/guard";
 import { getCustomTeeOffer } from "@/server/custom-tee";
@@ -25,7 +25,7 @@ export default async function StudioPage({ params, searchParams }: Props) {
   const [user, initial, offer] = await Promise.all([getUser(), designId ? getDesignForEditing(designId) : null, getCustomTeeOffer()]);
   const aiAvailable = aiConfigured() && !!process.env.SUPABASE_SECRET_KEY;
   return (
-    <StudioLoader
+    <Studio
       // A new editor for each design opened from a link.
       key={designId ?? "new"}
       aiAvailable={aiAvailable}

@@ -141,6 +141,34 @@ test("pages that load in the browser don't jump", async ({ page }) => {
   }
 });
 
+test.describe("Studio and fonts load fast", () => {
+  test("the Studio panels come from the server, before the editor code", async ({ browser }) => {
+    // Without JavaScript the editor can't start, but the panels, toolbar and tee are all there.
+    const ctx = await browser.newContext({ javaScriptEnabled: false });
+    const page = await ctx.newPage();
+    await page.goto("/en/studio");
+    await expect(page.getByRole("heading", { level: 1, name: "Design Studio" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "+ Text" })).toBeVisible();
+    await expect(page.getByRole("toolbar")).toBeVisible();
+    await ctx.close();
+  });
+
+  test("the editor starts and takes a text layer", async ({ page }) => {
+    await page.goto("/en/studio");
+    await expect(page.locator(".upper-canvas")).toBeAttached();
+    await page.getByRole("button", { name: "+ Text" }).click();
+    await expect(page.getByRole("button", { name: /Undo/ })).toBeEnabled();
+  });
+
+  test("Arabic pages preload the bold Arabic heading font, English pages don't", async ({ page }) => {
+    const preload = 'link[rel="preload"][as="font"][href="/fonts/baloo-bhaijaan-2-arabic-700-normal.woff2"]';
+    await page.goto("/ar");
+    await expect(page.locator(preload)).toHaveCount(1);
+    await page.goto("/en");
+    await expect(page.locator(preload)).toHaveCount(0);
+  });
+});
+
 test.describe("privacy policy and terms", () => {
   test("are linked from the footer and shown as drafts until approved", async ({ page, request }) => {
     await page.goto("/en");

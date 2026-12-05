@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { TeeShape } from "@/components/ui/TeeShape";
 import { cn } from "@/lib/cn";
 import { printAreaStyle, STUDIO_SIDES, type StudioSide } from "@/lib/studio";
-import { StudioEditor, type EditorState } from "./editor";
+import type { EditorState, StudioEditor } from "./editor";
 import type { Lighting } from "./TeeScene";
 
 function Loading3D() {
@@ -36,6 +36,7 @@ const toolButton = "rounded-full px-3 py-1.5 text-sm font-bold disabled:opacity-
  */
 export function StudioStage({ color, state, onReady, onChange }: Props) {
   const t = useTranslations("studio.canvas");
+  const tStudio = useTranslations("studio");
   const canvasEl = useRef<HTMLCanvasElement>(null);
   const area = useRef<HTMLDivElement>(null);
   const editor = useRef<StudioEditor | null>(null);
@@ -45,26 +46,37 @@ export function StudioStage({ color, state, onReady, onChange }: Props) {
   const [lighting, setLighting] = useState<Lighting>("studio");
   const getScenes = useCallback(() => editor.current?.scene() ?? null, []);
 
+  // Fabric is big, so the editor code downloads after the page shows: the panels, toolbar and tee
+  // render on the server and the canvas comes alive when the code arrives.
+  const [ready, setReady] = useState(false);
   useEffect(() => {
-    const ed = new StudioEditor(canvasEl.current!, (s) => changeRef.current(s));
-    editor.current = ed;
-    onReady(ed);
-    // Skipped while the 3D view hides the flat tee (width 0).
-    const fit = () => area.current?.clientWidth && ed.resize(area.current.clientWidth);
-    fit();
-    const ro = new ResizeObserver(fit);
-    ro.observe(area.current!);
+    let ed: StudioEditor | null = null;
+    let ro: ResizeObserver | null = null;
+    let cancelled = false;
     // Delete / Backspace removes the selected layer (not while typing in a field or a text layer).
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement;
       if (target.closest("input, textarea, select, [contenteditable]")) return;
-      if ((e.key === "Delete" || e.key === "Backspace") && ed.removeSelected()) e.preventDefault();
+      if ((e.key === "Delete" || e.key === "Backspace") && ed?.removeSelected()) e.preventDefault();
     };
-    window.addEventListener("keydown", onKey);
+    void import("./editor").then(({ StudioEditor }) => {
+      if (cancelled || !canvasEl.current) return;
+      ed = new StudioEditor(canvasEl.current, (s) => changeRef.current(s));
+      editor.current = ed;
+      onReady(ed);
+      // Skipped while the 3D view hides the flat tee (width 0).
+      const fit = () => area.current?.clientWidth && ed?.resize(area.current.clientWidth);
+      fit();
+      ro = new ResizeObserver(fit);
+      ro.observe(area.current!);
+      window.addEventListener("keydown", onKey);
+      setReady(true);
+    });
     return () => {
-      ro.disconnect();
+      cancelled = true;
+      ro?.disconnect();
       window.removeEventListener("keydown", onKey);
-      ed.dispose();
+      ed?.dispose();
       editor.current = null;
     };
     // The editor is created once; callbacks go through refs.
@@ -74,7 +86,7 @@ export function StudioStage({ color, state, onReady, onChange }: Props) {
   const sideName = t(state.side);
 
   return (
-    <div className="flex flex-col items-center gap-4">
+    <div className="flex flex-col items-center gap-4" aria-busy={!ready}>
       <div role="toolbar" aria-label={t("toolbar")} className="flex flex-wrap items-center justify-center gap-1 rounded-3xl border-2 border-ink bg-paper p-1">
         <div role="group" aria-label={t("views")} className="flex gap-0.5 rounded-full bg-mist p-0.5">
           {(["2d", "3d"] as const).map((v) => (
@@ -134,9 +146,16 @@ export function StudioStage({ color, state, onReady, onChange }: Props) {
           </span>
           <div className="pointer-events-none absolute inset-0 rounded-sm border-2 border-dashed border-paper/90 mix-blend-difference" aria-hidden="true" />
           <canvas ref={canvasEl} aria-label={t("editor", { side: sideName })} />
-          {state.layers.length === 0 && (
-            <p dir="auto" className="pointer-events-none absolute inset-0 flex items-center justify-center p-4 text-center text-xs font-bold text-paper mix-blend-difference">
-              {t("empty")}
+          {(!ready || state.layers.length === 0) && (
+            <p
+              dir="auto"
+              role={ready ? undefined : "status"}
+              className={cn(
+                "pointer-events-none absolute inset-0 flex items-center justify-center p-4 text-center text-xs font-bold text-paper mix-blend-difference",
+                !ready && "animate-pulse",
+              )}
+            >
+              {ready ? t("empty") : tStudio("loading")}
             </p>
           )}
         </div>

@@ -13,7 +13,7 @@ import type { EditableDesign } from "@/server/designs";
 import type { EditorState, StudioEditor } from "./editor";
 import { IdeaPanel, type IdeaTab, type Option } from "./IdeaPanel";
 import { checkPhoto, readPhoto, toApiImage } from "./photo";
-import { saveDesign, type SaveStep } from "./save";
+import type { SaveStep } from "./save";
 import { SaveBox, type OrderOffer, type Saved } from "./SaveBox";
 import { StudioStage } from "./StudioStage";
 import { TeePanel } from "./TeePanel";
@@ -105,6 +105,8 @@ export function Studio({ aiAvailable, limit, signedIn, initial, loadFailed, offe
     if (!ed) return null;
     setSaveError(null);
     try {
+      // Drawing the print files needs Fabric too: loaded on the first save.
+      const { saveDesign } = await import("./save");
       const res = await saveDesign(ed, { color, colorValue: colorToken(color), size }, setSaveStep);
       if (!res.ok) {
         setSaveError(t.has(`save.errors.${res.reason}`) ? t(`save.errors.${res.reason}` as "save.errors.error") : t("save.errors.error"));
