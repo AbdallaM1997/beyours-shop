@@ -75,6 +75,7 @@
   "studio": {
     "title": "Design Studio",
     "subtitle": "Create a print for your tee",
+    "loading": "Getting the editor ready…",
     "tabs": {
       "upload": "Upload photo",
       "cartoon": "Cartoon my photo",

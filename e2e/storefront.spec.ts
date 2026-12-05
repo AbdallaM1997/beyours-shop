@@ -121,3 +121,22 @@ test.describe("phone menu", () => {
     await expect(page).toHaveURL(/\/ar\/shop$/);
   });
 });
+
+// Pages that fill in after loading (the cart lives in the browser, the Studio editor loads
+// later) must not push what's on screen around. Google counts a layout shift score above 0.1 as poor.
+test("pages that load in the browser don't jump", async ({ page }) => {
+  await page.addInitScript(() => {
+    (window as unknown as { __cls: number }).__cls = 0;
+    new PerformanceObserver((list) => {
+      for (const e of list.getEntries() as unknown as { value: number; hadRecentInput: boolean }[]) {
+        if (!e.hadRecentInput) (window as unknown as { __cls: number }).__cls += e.value;
+      }
+    }).observe({ type: "layout-shift", buffered: true });
+  });
+  for (const path of ["/ar/cart", "/ar/checkout", "/ar/studio", "/en/studio"]) {
+    await page.goto(path);
+    await page.waitForLoadState("networkidle");
+    const cls = await page.evaluate(() => (window as unknown as { __cls: number }).__cls);
+    expect(cls, `${path} layout shift`).toBeLessThan(0.1);
+  }
+});
