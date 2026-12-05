@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { jsonLdScript, pageMetadata, productJsonLd, siteBaseUrl } from "@/lib/seo";
 import { notFound } from "next/navigation";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { ButtonLink } from "@/components/ui/Button";
@@ -18,7 +19,15 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { locale, slug } = await params;
   const product = await getProduct(slug);
   if (!product) return {};
-  return { title: `${product.name[locale]} · BeYours`, description: product.description[locale] || undefined };
+  const meta = await getTranslations({ locale, namespace: "meta" });
+  return pageMetadata({
+    locale,
+    path: `/product/${encodeURIComponent(product.slug)}`,
+    title: `${product.name[locale]} · BeYours`,
+    // Without a written description: "Ages 2–14 · Bold tees for kids…".
+    description: product.description[locale] || `${product.details[locale]} · ${meta("description")}`,
+    images: product.images,
+  });
 }
 
 export default async function ProductPage({ params }: Props) {
@@ -30,6 +39,8 @@ export default async function ProductPage({ params }: Props) {
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-10 md:px-16 md:py-14">
+      {/* Product facts for search results (price, stock, photos). */}
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdScript(productJsonLd(product, locale, siteBaseUrl())) }} />
       <ProductPurchase product={product} />
 
       {product.isCustomizable && (

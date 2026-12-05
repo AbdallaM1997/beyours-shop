@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/seo";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { InfoPage } from "@/components/layout/InfoPage";
 import { formatPrice } from "@/lib/price";
@@ -12,7 +13,7 @@ export const revalidate = 3600;
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { locale } = await params;
   const t = await getTranslations({ locale, namespace: "shipping" });
-  return { title: `${t("title")} · BeYours` };
+  return pageMetadata({ locale, path: "/shipping", title: `${t("title")} · BeYours`, description: t("intro") });
 }
 
 export default async function ShippingPage({ params }: Props) {

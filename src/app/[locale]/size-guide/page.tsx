@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/seo";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { InfoPage } from "@/components/layout/InfoPage";
 import { sizeLabel } from "@/lib/products";
@@ -10,7 +11,7 @@ type Props = { params: Promise<{ locale: Locale }> };
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { locale } = await params;
   const t = await getTranslations({ locale, namespace: "sizeGuide" });
-  return { title: `${t("title")} · BeYours` };
+  return pageMetadata({ locale, path: "/size-guide", title: `${t("title")} · BeYours`, description: t("intro") });
 }
 
 export default async function SizeGuidePage({ params }: Props) {
