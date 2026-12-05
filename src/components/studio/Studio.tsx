@@ -11,6 +11,7 @@ import { isSleeve, STICKERS, STUDIO_SIDES } from "@/lib/studio";
 import type { StudioStyle } from "@/server/ai/guard";
 import type { CustomTeeOffer } from "@/server/custom-tee";
 import type { EditableDesign } from "@/server/designs";
+import { cutOutOptions, cutOutPhoto } from "./cutout";
 import type { EditorState, StudioEditor } from "./editor";
 import { IdeaPanel, type IdeaTab, type Option } from "./IdeaPanel";
 import { checkPhoto, readPhoto, toApiImage } from "./photo";
@@ -65,7 +66,8 @@ export function Studio({ aiAvailable, limit, signedIn, initial, loadFailed, offe
   const [color, setColor] = useState<TeeColor>(initial?.color ?? "blue");
   const [size, setSize] = useState(initial?.size ?? "6-7");
   const [remaining, setRemaining] = useState<number | null>(null);
-  const [busy, setBusy] = useState<"generate" | "change" | null>(null);
+  const [busy, setBusy] = useState<"generate" | "change" | "cutout" | null>(null);
+  const [cutError, setCutError] = useState<"none" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [options, setOptions] = useState<Option[]>([]);
   const [optionKind, setOptionKind] = useState<"ai" | "cartoon">("ai");
@@ -225,15 +227,35 @@ export function Studio({ aiAvailable, limit, signedIn, initial, loadFailed, offe
       style: input.style,
       image: input.tab === "cartoon" && photo ? toApiImage(photo) : undefined,
     });
+    if (!data?.images) return setBusy(null);
+    // Shown and placed as bare artwork: the white background cut away, mockups left out.
+    const srcs = await cutOutOptions(data.images.map((img) => `data:${img.mimeType};base64,${img.data}`));
     setBusy(null);
-    if (!data?.images) return;
     setOptionKind(input.tab === "cartoon" ? "cartoon" : "ai");
-    setOptions(data.images.map((img, i) => ({ src: `data:${img.mimeType};base64,${img.data}`, n: i + 1 })));
+    setOptions(srcs.map((src, i) => ({ src, n: i + 1 })));
   }
 
   async function onPick(o: Option) {
     const name = t(optionKind === "cartoon" ? "tee.layerCartoon" : "tee.layerAi", { n: formatNumber(o.n, locale) });
     await editor.current?.addImage(o.src, "ai", name, { removeBackground: true, fraction: 0.62 });
+  }
+
+  // A "couldn't remove" note belongs to the photo it was about.
+  useEffect(() => setCutError(null), [state.selectedId]);
+
+  /** Remove a photo layer's background in the browser (people, or a plain background). */
+  async function onRemoveBackground(id: string) {
+    const picture = editor.current?.imageOf(id);
+    if (!picture) return;
+    setCutError(null);
+    setBusy("cutout");
+    try {
+      const result = await cutOutPhoto(picture);
+      if (result.canvas) editor.current?.setCutOut(id, result.canvas);
+      else setCutError("none");
+    } finally {
+      setBusy(null);
+    }
   }
 
   async function onChangeImage(instruction: string) {
@@ -254,7 +276,7 @@ export function Studio({ aiAvailable, limit, signedIn, initial, loadFailed, offe
           aiAvailable={aiAvailable}
           remaining={remaining}
           limit={limit}
-          busy={busy}
+          busy={busy === "cutout" ? null : busy}
           error={error}
           options={options}
           canChange={selected?.kind === "ai"}
@@ -289,6 +311,9 @@ export function Studio({ aiAvailable, limit, signedIn, initial, loadFailed, offe
           onPhoto={(file) => onPhoto(file, "layer")}
           onText={(text, done) => editor.current?.setText(text, done)}
           onTextColor={(c) => editor.current?.setTextColor(c)}
+          onRemoveBackground={(id) => void onRemoveBackground(id)}
+          cutting={busy === "cutout"}
+          cutError={cutError}
         />
         <div ref={saveRef} className="mt-5 flex flex-col gap-3">
           {opened && dirty && <p className="rounded-2xl bg-mist p-3 text-sm">{t("save.opened")}</p>}

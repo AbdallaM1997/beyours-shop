@@ -22,6 +22,10 @@ type Props = {
   onPhoto: (file: File) => void;
   onText: (text: string, done: boolean) => void;
   onTextColor: (color: string) => void;
+  onRemoveBackground: (id: string) => void;
+  /** Removing a photo's background: busy, and why it didn't work. */
+  cutting: boolean;
+  cutError: "none" | null;
 };
 
 const pill = "rounded-full border-2 px-3 py-1 text-sm font-bold transition-transform duration-200 ease-bouncy hover:-translate-y-0.5 active:scale-90";
@@ -165,6 +169,32 @@ export function TeePanel(p: Props) {
         </section>
       )}
 
+      {selected?.kind === "photo" && (
+        <section className="flex flex-col items-start gap-2 rounded-2xl bg-mist p-3">
+          <p className="text-sm font-bold">{t("photoTools")}</p>
+          {selected.cutOut ? (
+            <p className="text-sm font-bold">✓ {t("bgRemoved")}</p>
+          ) : (
+            <button
+              type="button"
+              disabled={p.cutting}
+              aria-busy={p.cutting}
+              onClick={() => p.onRemoveBackground(selected.id)}
+              className={cn(pill, "border-ink bg-brand-yellow shadow-[2px_2px_0_#000] disabled:opacity-60")}
+            >
+              <span aria-hidden="true">✂️ </span>
+              {p.cutting ? t("removingBg") : t("removeBg")}
+            </button>
+          )}
+          {p.cutError ? (
+            <p role="alert" className="text-sm font-bold text-brand-pink">
+              {t("bgNone")}
+            </p>
+          ) : (
+            !selected.cutOut && <p className="text-xs text-muted">{t("removeBgHint")}</p>
+          )}
+        </section>
+      )}
     </div>
   );
 }

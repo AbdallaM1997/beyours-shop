@@ -196,7 +196,7 @@ export function IdeaPanel(p: Props) {
                 <button
                   type="button"
                   onClick={() => p.onPick(o)}
-                  className="aspect-square w-full overflow-hidden rounded-2xl border-2 border-line bg-mist transition-transform duration-300 ease-bouncy hover:-rotate-2 hover:scale-105 hover:border-ink focus-visible:border-brand-pink active:scale-95"
+                  className="aspect-square w-full overflow-hidden rounded-2xl border-2 border-line bg-checker transition-transform duration-300 ease-bouncy hover:-rotate-2 hover:scale-105 hover:border-ink focus-visible:border-brand-pink active:scale-95"
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element -- AI images are data URLs */}
                   <img src={o.src} alt={t("option", { n: num(o.n) })} className="size-full object-contain" />

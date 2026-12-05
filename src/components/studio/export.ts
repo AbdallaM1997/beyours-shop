@@ -118,7 +118,9 @@ export async function exportDesign(scenes: Record<StudioSide, string>, teeColor:
         const el = obj.getElement() as HTMLImageElement | HTMLCanvasElement;
         let n = assetIndex.get(el);
         if (n === undefined) {
-          const type: AssetType = (obj as { layerKind?: string }).layerKind === "photo" ? "jpeg" : "png";
+          // Photos are JPEG, except once their background is removed: that needs PNG's transparency.
+          const tag = obj as { layerKind?: string; cutOut?: boolean };
+          const type: AssetType = tag.layerKind === "photo" && !tag.cutOut ? "jpeg" : "png";
           n = assets.push({ type, blob: await encodeAsset(el, type) }) - 1;
           assetIndex.set(el, n);
         }

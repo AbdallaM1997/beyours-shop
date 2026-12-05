@@ -197,6 +197,12 @@
       "moveDown": "Move {name} down",
       "editText": "Text",
       "textColor": "Text colour",
+      "photoTools": "Photo",
+      "removeBg": "Remove background",
+      "removingBg": "Removing background…",
+      "bgRemoved": "Background removed. Undo brings it back.",
+      "removeBgHint": "Works best on people, or on anything in front of a plain background. Your photo stays on your device.",
+      "bgNone": "We couldn't find a person or a plain background to remove in this photo.",
       "stickers": "Pick a sticker",
       "sticker": {
         "bolt": "Bolt",

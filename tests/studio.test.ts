@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { checkCost, imageCost, roundCost } from "@/lib/ai-cost";
 import { formatNumber } from "@/lib/price";
-import { removeLightBackground } from "@/lib/remove-background";
+import { CLEAN_BORDER_SHARE, lightBorderShare, maskCoverage, maskToAlpha, removeLightBackground, removePlainBackground } from "@/lib/remove-background";
 import { cmToPx, DESIGN_UNITS, designUnits, placeImage, PRINT_MULTIPLIER, PRINT_PX, printAreaStyle, printDpi, printPx, STUDIO_SIDES } from "@/lib/studio";
 import { buildEditPrompt, buildPhotoPrompt, DAILY_IP_LIMIT, isOverDailyLimit } from "@/server/ai/guard";
 
@@ -116,5 +116,56 @@ describe("formatNumber", () => {
   it("uses Arabic digits for Arabic", () => {
     expect(formatNumber(10, "ar")).toBe("١٠");
     expect(formatNumber(200, "en")).toBe("200");
+  });
+});
+
+describe("lightBorderShare", () => {
+  const img = (w: number, h: number, fill: (x: number, y: number) => [number, number, number]) => {
+    const data = new Uint8ClampedArray(w * h * 4);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) data.set([...fill(x, y), 255], (y * w + x) * 4);
+    return data;
+  };
+
+  it("tells a bare drawing on white from a picture that runs to the edges", () => {
+    const drawing = img(6, 6, (x, y) => (x > 1 && x < 4 && y > 1 && y < 4 ? [0, 0, 0] : [255, 255, 255]));
+    expect(lightBorderShare(drawing, 6, 6)).toBe(1);
+    expect(lightBorderShare(drawing, 6, 6)).toBeGreaterThanOrEqual(CLEAN_BORDER_SHARE);
+    const photo = img(6, 6, (x) => (x < 3 ? [120, 140, 90] : [250, 250, 250]));
+    expect(lightBorderShare(photo, 6, 6)).toBeLessThan(CLEAN_BORDER_SHARE);
+  });
+});
+
+describe("removePlainBackground", () => {
+  const px = (w: number, h: number, fill: (x: number, y: number) => [number, number, number]) => {
+    const data = new Uint8ClampedArray(w * h * 4);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) data.set([...fill(x, y), 255], (y * w + x) * 4);
+    return data;
+  };
+  const alphaAt = (d: Uint8ClampedArray, w: number, x: number, y: number) => d[(y * w + x) * 4 + 3];
+
+  it("clears a plain coloured backdrop around the subject, not the subject", () => {
+    // A green wall with a red subject in the middle.
+    const data = px(6, 6, (x, y) => (x > 1 && x < 4 && y > 1 && y < 4 ? [220, 30, 30] : [40, 180, 60]));
+    expect(removePlainBackground(data, 6, 6)).toBe(32);
+    expect(alphaAt(data, 6, 0, 0)).toBe(0);
+    expect(alphaAt(data, 6, 2, 2)).toBe(255);
+  });
+
+  it("leaves a busy photo alone", () => {
+    const data = px(6, 6, (x, y) => [(x * 50) % 255, (y * 70) % 255, ((x + y) * 40) % 255]);
+    expect(removePlainBackground(data, 6, 6)).toBe(0);
+    expect(alphaAt(data, 6, 0, 0)).toBe(255);
+  });
+});
+
+describe("cut-out masks", () => {
+  it("measure how much of the photo is the person", () => {
+    expect(maskCoverage(new Float32Array([0, 0.2, 0.6, 0.9]))).toBe(0.5);
+    expect(maskCoverage(new Float32Array())).toBe(0);
+  });
+
+  it("turn confidence into soft alpha", () => {
+    const a = maskToAlpha(new Float32Array([0.1, 0.5, 0.9]));
+    expect([a[3], a[7], a[11]]).toEqual([0, 128, 255]);
   });
 });

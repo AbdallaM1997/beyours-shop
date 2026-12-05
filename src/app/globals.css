@@ -158,6 +158,13 @@ body {
 }
 .sticker-hover:nth-child(even):hover { transform: translate(-3px, -5px) rotate(1.5deg); }
 
+/* The see-through checkerboard behind cut-out pictures (AI options, photos without background). */
+@utility bg-checker {
+  background-color: var(--color-paper);
+  background-image: conic-gradient(var(--color-line) 25%, transparent 0 50%, var(--color-line) 0 75%, transparent 0);
+  background-size: 16px 16px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

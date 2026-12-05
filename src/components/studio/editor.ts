@@ -4,11 +4,20 @@ import type { DesignScene } from "@/lib/design";
 import { designUnits, isSleeve, MIN_PRINT_DPI, placeImage, printDpi, STUDIO_SIDES, type LayerKind, type StudioSide } from "@/lib/studio";
 
 // Our own fields on every object, kept when the scene is saved and restored (undo, sides).
-FabricObject.customProperties = ["layerId", "layerKind", "layerName"];
+FabricObject.customProperties = ["layerId", "layerKind", "layerName", "cutOut"];
 
-type Tagged = FabricObject & { layerId?: string; layerKind?: LayerKind; layerName?: string };
+type Tagged = FabricObject & { layerId?: string; layerKind?: LayerKind; layerName?: string; cutOut?: boolean };
 
-export type Layer = { id: string; kind: LayerKind; name: string; text?: string; visible: boolean; lowRes: boolean };
+export type Layer = {
+  id: string;
+  kind: LayerKind;
+  name: string;
+  text?: string;
+  visible: boolean;
+  lowRes: boolean;
+  /** A photo whose background was removed. */
+  cutOut?: boolean;
+};
 export type EditorState = {
   /** The print area being edited: new layers go here, undo works here. */
   side: StudioSide;
@@ -163,6 +172,7 @@ export class StudioEditor {
         text: o instanceof IText ? o.text : undefined,
         visible: o.visible !== false,
         lowRes: o instanceof FabricImage ? printDpi(o.scaleX ?? 1) < MIN_PRINT_DPI : false,
+        cutOut: o.cutOut === true,
       }))
       .reverse(); // top layer first, like the Figma layers list
     const counts = Object.fromEntries(STUDIO_SIDES.map((side) => [side, this.objects(side).length])) as Record<StudioSide, number>;
@@ -275,6 +285,26 @@ export class StudioEditor {
     old.scaleToWidth(width);
     this.sides[found.side].canvas.requestRenderAll();
     this.commit(found.side);
+  }
+
+  /** A picture layer's own picture (full size), e.g. to remove its background. */
+  imageOf(id: string): HTMLCanvasElement | HTMLImageElement | null {
+    const obj = this.find(id);
+    return obj instanceof FabricImage ? (obj.getElement() as HTMLCanvasElement | HTMLImageElement) : null;
+  }
+
+  /** Put a same-size picture in place of a layer's (its background removed), as one undo step. */
+  setCutOut(id: string, picture: HTMLCanvasElement) {
+    const found = this.locate(id);
+    if (!found || !(found.obj instanceof FabricImage)) return;
+    const obj = found.obj as FabricImage & Tagged;
+    const width = obj.getScaledWidth();
+    obj.setElement(picture);
+    obj.scaleToWidth(width);
+    obj.cutOut = true;
+    this.sides[found.side].canvas.requestRenderAll();
+    this.commit(found.side);
+    this.popIn(obj);
   }
 
   /** The image of a layer on white, as sent to the model for "Change it". */
