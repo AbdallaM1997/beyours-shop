@@ -1,14 +1,14 @@
 /**
  * Geometry and controls for the Studio's 3D tee (Figma frame 03b), without three.js so it can be
- * tested. The tee is shaped like a real kids' tee: a rounded body that narrows into sloping
- * shoulders and a scooped neck, sleeves angled down from the shoulders, hems and a ribbed collar.
+ * tested. The tee is a cloth-simulated tee model (public/models/tshirt.glb, "TShirt Basic
+ * Marvelous" by NairoDraw, CC BY 4.0), moved and scaled into the tee coordinates below.
  *
  * World units: the flat tee drawing (TeeShape, 400 × 420) / 100, centred, y up. The tee's front
  * faces +z and the wearer's left is +x. Every print area is laid on the cloth by a "projector": a
  * box that shines its print straight onto the surface (like a decal), and that maps a point on the
- * tee back to the print area for editing in 3D.
+ * tee back to the print area for editing in 3D. The projectors were fitted to the model's surface.
  */
-import { designUnits, PRINT_AREA_ON_TEE, PRINT_AREAS_CM, TEE_VIEWBOX, type StudioSide } from "./studio";
+import { PRINT_AREA_ON_TEE, PRINT_AREAS_CM, TEE_VIEWBOX, designUnits, type StudioSide } from "./studio";
 
 export const WORLD_SCALE = 1 / 100;
 
@@ -19,42 +19,6 @@ const sub = (a: Vec3, b: Vec3) => v(a.x - b.x, a.y - b.y, a.z - b.z);
 const mul = (a: Vec3, k: number) => v(a.x * k, a.y * k, a.z * k);
 const dot = (a: Vec3, b: Vec3) => a.x * b.x + a.y * b.y + a.z * b.z;
 const cross = (a: Vec3, b: Vec3) => v(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x);
-const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
-const smoothstep = (a: number, b: number, x: number) => {
-  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
-  return t * t * (3 - 2 * t);
-};
-
-export type PathCommand =
-  | { op: "M" | "L"; x: number; y: number }
-  | { op: "Q"; cx: number; cy: number; x: number; y: number }
-  | { op: "Z" };
-
-/**
- * The tee outline's SVG path (absolute M, L, Q and Z only) in world units: centred on the
- * drawing, y pointing up.
- */
-export function teePathCommands(d: string): PathCommand[] {
-  const tokens = d.match(/[MLQZ]|-?\d*\.?\d+/gi) ?? [];
-  const out: PathCommand[] = [];
-  const pt = (x: string, y: string) => ({ x: (Number(x) - TEE_VIEWBOX.width / 2) * WORLD_SCALE, y: (TEE_VIEWBOX.height / 2 - Number(y)) * WORLD_SCALE });
-  for (let i = 0; i < tokens.length; ) {
-    const op = tokens[i++].toUpperCase();
-    if (op === "M" || op === "L") {
-      out.push({ op, ...pt(tokens[i], tokens[i + 1]) });
-      i += 2;
-    } else if (op === "Q") {
-      const c = pt(tokens[i], tokens[i + 1]);
-      out.push({ op, cx: c.x, cy: c.y, ...pt(tokens[i + 2], tokens[i + 3]) });
-      i += 4;
-    } else if (op === "Z") {
-      out.push({ op });
-    } else {
-      throw new Error(`Unsupported path command "${op}"`);
-    }
-  }
-  return out;
-}
 
 /** Centre and size of the front / back print area on the 3D tee, in world units (as on the flat drawing). */
 export function printAreaWorld() {
@@ -70,96 +34,38 @@ export function printAreaWorld() {
 /** World units per centimetre of print: the 25 cm front print is as wide as on the drawing. */
 export const WORLD_PER_CM = printAreaWorld().width / PRINT_AREAS_CM.front.width;
 
-// ——— The tee's shape ———
-
-export const BODY = {
-  hemY: -1.9,
-  armpitY: 0.78,
-  /** Where the body's side meets the shoulder. */
-  shoulderY: 1.5,
-  /** Half width (x) and half depth (z) of the body. */
-  halfWidth: 1.0,
-  halfDepth: 0.46,
-  /** Squarer than an ellipse: a tee's front and back are fairly flat. */
-  roundness: 2.6,
-  /** Share of the surface (hem → neck) that is the body tube; the rest is the shoulders. */
-  tube: 0.8,
-} as const;
-
-export const NECK = { halfWidth: 0.4, halfDepth: 0.31, backY: 1.78, frontDip: 0.24, offsetZ: -0.03 } as const;
-
-/** Neck opening at angle θ (0 = wearer's left side, π/2 = front). */
-export function neckPoint(theta: number): Vec3 {
-  const s = Math.sin(theta);
-  const front = Math.max(0, s) ** 1.6;
-  return v(NECK.halfWidth * Math.cos(theta), NECK.backY - NECK.frontDip * front, NECK.offsetZ + NECK.halfDepth * s);
-}
-
-const superCos = (t: number, n: number) => Math.sign(Math.cos(t)) * Math.abs(Math.cos(t)) ** (2 / n);
-const superSin = (t: number, n: number) => Math.sign(Math.sin(t)) * Math.abs(Math.sin(t)) ** (2 / n);
-
-/** A ring of the body at height y and angle θ, with soft folds low on the sides and a slight flare at the hem. */
-function bodyRing(theta: number, y: number): Vec3 {
-  const shoulder = smoothstep(BODY.armpitY - 0.2, BODY.shoulderY, y);
-  const hem = smoothstep(BODY.hemY + 0.5, BODY.hemY, y);
-  const sides = Math.abs(Math.cos(theta)) ** 2;
-  const folds = 0.018 * Math.sin(7 * theta + 1.7 * y) * sides * smoothstep(0.6, BODY.hemY, y) + 0.008 * Math.sin(11 * theta - 2.3 * y) * (1 - shoulder);
-  const rx = (BODY.halfWidth + 0.03 * hem - 0.03 * shoulder) * (1 + folds);
-  const rz = (BODY.halfDepth - 0.13 * shoulder + 0.01 * hem) * (1 + folds * 0.6);
-  return v(rx * superCos(theta, BODY.roundness), y, rz * superSin(theta, BODY.roundness));
-}
+// ——— The tee model ———
 
 /**
- * A point on the body surface: θ round the body (0 = wearer's left side, π/2 = front), t from the
- * hem (0) up the body tube and over the shoulders to the neck (1).
+ * The model's raw positions (centimetres, y up, front +z) run from the hem at y 100 to the back of
+ * the neck at y 166. They are scaled so the tee stands from y −1.9 to 1.78, as the flat drawing
+ * does, and centred front to back.
  */
-export function bodyPoint(theta: number, t: number): Vec3 {
-  if (t <= BODY.tube) return bodyRing(theta, lerp(BODY.hemY, BODY.shoulderY, t / BODY.tube));
-  const s = (t - BODY.tube) / (1 - BODY.tube);
-  const outer = bodyRing(theta, BODY.shoulderY);
-  const inner = neckPoint(theta);
-  // Round over the shoulder along a curve that leaves the body going straight up (no crease where
-  // the body meets the shoulders), lifted more at the sides, where the shoulder climbs to the neck.
-  const h = Math.min(0.22, Math.max(0.02, (inner.y - outer.y) * 0.7));
-  const c = v(outer.x, outer.y + h, outer.z);
-  const u = 1 - s;
-  return v(u * u * outer.x + 2 * u * s * c.x + s * s * inner.x, u * u * outer.y + 2 * u * s * c.y + s * s * inner.y, u * u * outer.z + 2 * u * s * c.z + s * s * inner.z);
-}
+export const TEE_MODEL = {
+  url: "/models/tshirt.glb",
+  scale: 3.68 / 66,
+  /** Model point (cm) that lands on the tee's origin. */
+  origin: v(0, 100 + 1.9 / (3.68 / 66), -1.05),
+  /** Mesh names: the fabric pieces (body, sleeves, collar) and the neck label. */
+  label: "FABRIC_4",
+  credit: { title: "TShirt Basic Marvelous", author: "NairoDraw", url: "https://sketchfab.com/3d-models/tshirt-basic-marvelous-61ac2653467c4ac688a4a05af7844a55", license: "CC BY 4.0" },
+} as const;
 
-export const SLEEVE = {
-  /** Where the sleeve's axis leaves the body (x mirrored for the right sleeve). */
-  attach: v(0.9, 1.3, 0),
-  /** Degrees below horizontal: a tee hanging naturally, sleeve prints facing out to the side. */
-  droop: 42,
-  /** From inside the body (negative) to the hem. */
-  start: -0.28,
-  length: 1.0,
-  rootRadius: 0.41,
-  hemRadius: 0.32,
-  /** Front-to-back squash of the sleeve. */
-  flatten: 0.9,
+/** A model point (cm) in tee coordinates. */
+export const modelToTee = (p: Vec3): Vec3 => mul(sub(p, TEE_MODEL.origin), TEE_MODEL.scale);
+
+/** Front / back surface depth (z) at the chest, and the sleeves, as measured on the model. */
+export const TEE_SHAPE = {
+  hemY: -1.9,
+  neckY: 1.78,
+  frontZ: 0.67,
+  backZ: -0.75,
+  /** The outer line of the left sleeve, hem to shoulder (the right one mirrors it). */
+  sleeveHem: v(1.6, 0.62, -0.17),
+  sleeveShoulder: v(1.35, 1.35, -0.17),
 } as const;
 
 export type SleeveSide = "leftSleeve" | "rightSleeve";
-
-/** The sleeve's frame: axis start, direction to the hem, the outer side (up and out) and front. */
-export function sleeveFrame(side: SleeveSide) {
-  const sx = side === "leftSleeve" ? 1 : -1;
-  const a = (SLEEVE.droop * Math.PI) / 180;
-  const dir = v(sx * Math.cos(a), -Math.sin(a), 0);
-  const out = v(sx * Math.sin(a), Math.cos(a), 0);
-  return { origin: v(sx * SLEEVE.attach.x, SLEEVE.attach.y, SLEEVE.attach.z), dir, out, front: v(0, 0, 1) };
-}
-
-export const sleeveRadius = (s: number) => lerp(SLEEVE.rootRadius, SLEEVE.hemRadius, Math.min(1, Math.max(0, s / SLEEVE.length)));
-
-/** A point on a sleeve: φ round it (0 = the outer side), s along it from SLEEVE.start to the hem. */
-export function sleevePoint(side: SleeveSide, phi: number, s: number): Vec3 {
-  const f = sleeveFrame(side);
-  const r = sleeveRadius(s) * (1 + 0.012 * Math.sin(5 * phi + 4 * s));
-  const centre = add(f.origin, mul(f.dir, s));
-  return add(centre, add(mul(f.out, r * Math.cos(phi)), mul(f.front, r * SLEEVE.flatten * Math.sin(phi))));
-}
 
 // ——— Print projectors ———
 
@@ -183,15 +89,20 @@ export function projector(side: StudioSide): Projector {
   if (side === "front" || side === "back") {
     const a = printAreaWorld();
     const sz = side === "front" ? 1 : -1;
-    const depth = BODY.halfDepth + 0.5;
-    return { centre: v(0, a.y, sz * (depth / 2 - 0.1)), right: v(sz, 0, 0), up: v(0, 1, 0), normal: v(0, 0, sz), width, height, depth };
+    // From the middle of the tee out past the cloth: reaches the curve at the sides, never the other panel.
+    return { centre: v(0, a.y, sz * 0.5), right: v(sz, 0, 0), up: v(0, 1, 0), normal: v(0, 0, sz), width, height, depth: 1 };
   }
-  const f = sleeveFrame(side);
-  const mid = SLEEVE.length * 0.5;
-  const r = sleeveRadius(mid);
-  const up = mul(f.dir, -1);
-  // Seen from outside: the shoulder end is up, and right = up × outward.
-  return { centre: add(add(f.origin, mul(f.dir, mid)), mul(f.out, r * 0.35)), right: cross(up, f.out), up, normal: f.out, width, height, depth: r * 1.7 };
+  const sx = side === "leftSleeve" ? 1 : -1;
+  const hem = v(sx * TEE_SHAPE.sleeveHem.x, TEE_SHAPE.sleeveHem.y, TEE_SHAPE.sleeveHem.z);
+  const shoulder = v(sx * TEE_SHAPE.sleeveShoulder.x, TEE_SHAPE.sleeveShoulder.y, TEE_SHAPE.sleeveShoulder.z);
+  const along = sub(shoulder, hem);
+  const up = mul(along, 1 / Math.hypot(along.x, along.y, along.z));
+  // Outward: across the sleeve, away from the body (and a little up).
+  const n = v(sx * up.y, -sx * up.x, 0);
+  // The print starts a little above the hem; the box reaches from just outside the cloth into the sleeve.
+  const onCloth = add(hem, mul(up, 0.1 + height / 2));
+  const depth = 0.6;
+  return { centre: sub(onCloth, mul(n, 0.2)), right: cross(up, n), up, normal: n, width, height, depth };
 }
 
 /**

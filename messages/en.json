@@ -159,6 +159,7 @@
         "reset": "Reset view",
         "loading": "Loading 3D…",
         "unavailable": "3D isn't available on this device. The 2D view shows exactly what we print.",
+        "credit": "3D tee: <model>“{title}”</model> by <who>{author}</who>, <license>CC BY 4.0</license>",
         "checked": "3D is a preview — every design is checked by our team before printing",
         "front": "Front",
         "threeQuarterLeft": "¾ Left",

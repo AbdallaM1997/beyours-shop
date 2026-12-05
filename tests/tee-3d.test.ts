@@ -1,44 +1,23 @@
 import { describe, expect, it } from "vitest";
-import { TEE_COLLAR, TEE_PATH } from "@/components/ui/TeeShape";
 import { STUDIO_SIDES } from "@/lib/studio";
 import {
   AREA_ANGLES,
-  BODY,
-  bodyPoint,
   clampZoom,
   dragTurn,
-  neckPoint,
+  modelToTee,
   normalizeAngle,
   pointToArea,
   printAreaWorld,
   projector,
   rayToArea,
   shortestTurn,
-  SLEEVE,
-  sleevePoint,
-  teePathCommands,
+  TEE_MODEL,
+  TEE_SHAPE,
   VIEW_ANGLES,
   viewAt,
   WORLD_PER_CM,
   ZOOM,
 } from "@/lib/tee-3d";
-
-describe("teePathCommands", () => {
-  it("turns the tee outline into world units, centred, y up", () => {
-    const cmds = teePathCommands(TEE_PATH);
-    expect(cmds[0]).toEqual({ op: "M", x: expect.closeTo(-0.75, 5), y: expect.closeTo(1.88, 5) });
-    expect(cmds.at(-1)).toEqual({ op: "Z" });
-    // Hem corners: drawing y 408 is near the bottom, so negative in world units.
-    expect(cmds).toContainEqual({ op: "L", x: 1, y: expect.closeTo(-1.98, 5) });
-    const q = cmds.find((c) => c.op === "Q");
-    expect(q).toEqual({ op: "Q", cx: expect.closeTo(0, 5), cy: expect.closeTo(1.68, 5), x: expect.closeTo(0.35, 5), y: expect.closeTo(2, 5) });
-  });
-
-  it("reads the collar too and refuses commands it can't draw", () => {
-    expect(teePathCommands(TEE_COLLAR).map((c) => c.op)).toEqual(["M", "Q"]);
-    expect(() => teePathCommands("M0 0 C1 1 2 2 3 3")).toThrow(/Unsupported/);
-  });
-});
 
 describe("print area in 3D", () => {
   it("sits where the 2D print area is", () => {
@@ -50,24 +29,12 @@ describe("print area in 3D", () => {
   });
 });
 
-describe("the tee's shape", () => {
-  it("runs from the hem up over the shoulders to the neck, front scooped lower than the back", () => {
-    expect(bodyPoint(0, 0).y).toBeCloseTo(BODY.hemY);
-    const top = bodyPoint(Math.PI / 2, 1);
-    const neck = neckPoint(Math.PI / 2);
-    expect([top.x, top.y, top.z]).toEqual([expect.closeTo(neck.x, 6), expect.closeTo(neck.y, 6), expect.closeTo(neck.z, 6)]);
-    expect(neckPoint(Math.PI / 2).y).toBeLessThan(neckPoint(-Math.PI / 2).y);
-    // Front faces +z, the wearer's left is +x.
-    expect(bodyPoint(Math.PI / 2, 0.4).z).toBeGreaterThan(0.4);
-    expect(bodyPoint(0, 0.4).x).toBeGreaterThan(0.9);
-  });
-
-  it("angles the sleeves down and out, the left one on +x", () => {
-    const left = sleevePoint("leftSleeve", 0, SLEEVE.length);
-    const right = sleevePoint("rightSleeve", 0, SLEEVE.length);
-    expect(left.x).toBeGreaterThan(1.3);
-    expect(right.x).toBeCloseTo(-left.x);
-    expect(left.y).toBeLessThan(SLEEVE.attach.y);
+describe("the tee model", () => {
+  it("stands from the hem to the neck like the flat drawing, centred front to back", () => {
+    expect(modelToTee({ x: 0, y: 100, z: 0 }).y).toBeCloseTo(TEE_SHAPE.hemY);
+    expect(modelToTee({ x: 0, y: 166, z: 0 }).y).toBeCloseTo(TEE_SHAPE.neckY);
+    expect(modelToTee({ x: 17, y: 130, z: -1.05 })).toMatchObject({ x: expect.closeTo(0.95, 2), z: expect.closeTo(0) });
+    expect(TEE_MODEL.url).toBe("/models/tshirt.glb");
   });
 });
 
@@ -83,23 +50,29 @@ describe("print areas on the 3D tee", () => {
       const at = pointToArea(side, c);
       expect(at).not.toBeNull();
     }
-    expect(pointToArea("front", { x: 0, y: 0, z: -0.45 })).toBeNull();
-    expect(pointToArea("back", { x: 0, y: 0, z: 0.45 })).toBeNull();
+    expect(pointToArea("front", { x: 0, y: 0, z: TEE_SHAPE.backZ })).toBeNull();
+    expect(pointToArea("back", { x: 0, y: 0, z: TEE_SHAPE.frontZ })).toBeNull();
   });
 
   it("reads a point on the cloth as a place on the print, as seen from outside", () => {
-    const chest = bodyPoint(Math.PI / 2, 0.55);
+    const chest = { x: 0, y: 0.01, z: TEE_SHAPE.frontZ };
     const front = pointToArea("front", chest)!;
     expect(front.x).toBeCloseTo(250, 0);
     // On the back, the wearer's left (+x) is on your left as you look at it.
-    const back = pointToArea("back", { x: 0.5, y: 0, z: -0.45 })!;
+    const back = pointToArea("back", { x: 0.5, y: 0, z: TEE_SHAPE.backZ })!;
     expect(back.x).toBeLessThan(250);
-    const frontRight = pointToArea("front", { x: 0.5, y: 0, z: 0.45 })!;
+    const frontRight = pointToArea("front", { x: 0.5, y: 0, z: TEE_SHAPE.frontZ })!;
     expect(frontRight.x).toBeGreaterThan(250);
     // The top of the sleeve print is towards the shoulder.
     const pr = projector("leftSleeve");
     const nearShoulder = pointToArea("leftSleeve", { x: pr.centre.x + pr.up.x * 0.2, y: pr.centre.y + pr.up.y * 0.2, z: pr.centre.z })!;
     expect(nearShoulder.y).toBeLessThan(80);
+    // Sleeve prints face out from their own side, the shoulder end up; the right one mirrors the left.
+    const right = projector("rightSleeve");
+    expect(pr.normal.x).toBeGreaterThan(0.8);
+    expect(pr.up.y).toBeGreaterThan(0.8);
+    expect(right.centre).toEqual({ x: expect.closeTo(-pr.centre.x), y: expect.closeTo(pr.centre.y), z: expect.closeTo(pr.centre.z) });
+    expect(pointToArea("leftSleeve", TEE_SHAPE.sleeveHem)).toBeNull();
   });
 
   it("follows a ray onto the print plane for dragging, even past the edge", () => {

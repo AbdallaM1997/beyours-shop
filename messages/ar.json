@@ -159,6 +159,7 @@
         "reset": "رجّع العرض",
         "loading": "بنحمّل الـ 3D…",
         "unavailable": "الـ 3D مش متاح على الجهاز ده. عرض الـ 2D بيوريك بالظبط اللي هيتطبع.",
+        "credit": "التيشيرت الـ 3D: <model>{title}</model> من <who>{author}</who>، <license>CC BY 4.0</license>",
         "checked": "الـ 3D معاينة بس — فريقنا بيراجع كل تصميم قبل الطباعة",
         "front": "قدّام",
         "threeQuarterLeft": "¾ شمال",

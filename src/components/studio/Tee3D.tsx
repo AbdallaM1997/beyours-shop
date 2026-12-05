@@ -14,6 +14,7 @@ import {
   pointToArea,
   projector,
   rayToArea,
+  TEE_MODEL,
   VIEW_ANGLES,
   viewAt,
   ZOOM,
@@ -351,6 +352,25 @@ export default function Tee3D({ color, getEditor, state, lighting }: Props) {
           </button>
         ))}
       </div>
+
+      {/* The tee model's licence (CC BY 4.0) asks for this credit. */}
+      <p dir="auto" className="text-center text-[11px] text-muted">
+        {t.rich("credit", {
+          model: (chunks) => (
+            <a href={TEE_MODEL.credit.url} target="_blank" rel="noopener noreferrer" className="underline">
+              <bdi>{chunks}</bdi>
+            </a>
+          ),
+          who: (chunks) => <bdi>{chunks}</bdi>,
+          license: (chunks) => (
+            <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer" className="underline">
+              {chunks}
+            </a>
+          ),
+          title: TEE_MODEL.credit.title,
+          author: TEE_MODEL.credit.author,
+        })}
+      </p>
     </div>
   );
 }
