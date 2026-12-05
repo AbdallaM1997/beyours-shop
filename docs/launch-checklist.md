@@ -25,9 +25,12 @@ performance pass. What's left is mostly real content, live accounts and a deploy
       days if unworn and unwashed; custom designs only if damaged or misprinted. Confirm or send
       your wording (and who pays return delivery).
 - [ ] **WhatsApp number.** "Contact on WhatsApp" in the footer is plain text until there's a number.
-- [ ] **Privacy policy and terms.** There are none yet. The shop collects names, phones, addresses
-      and kids' photos, so a privacy policy is needed (Egypt's Personal Data Protection Law, no. 151
-      of 2020). Send the wording (ideally checked by a lawyer); the pages can then be added.
+- [ ] **Privacy policy and terms.** Drafts are live at `/ar/privacy`, `/ar/terms` (and `/en/…`),
+      linked from the footer and checkout, with a "draft" banner and kept out of search. Review the
+      wording (ideally with a lawyer; Egypt's Personal Data Protection Law no. 151 of 2020 and
+      Consumer Protection Law no. 181 of 2018), fill in every [bracketed] item (legal name, address,
+      registration / tax number, contact email, WhatsApp, VAT, how long records are kept, return
+      shipping and cash refunds), then set `LEGAL_DRAFT` to false in `src/lib/legal.ts`.
 - [ ] **Delivery fees and times.** All 27 governorates are set (EGP 60–110), but every one says
       "2-4" days. Check the far ones (Upper Egypt, Sinai, Red Sea, New Valley, Matrouh) in
       Admin → Settings → Delivery fees.
@@ -103,7 +106,7 @@ performance pass. What's left is mostly real content, live accounts and a deploy
 
 - [x] **Favicon / app icons.** Brand bolt icon for browser tabs, iPhone and Android home screens, a web manifest and a blue phone address bar (`scripts/make-icons.mjs` redraws them). — Code
 - [ ] Footer WhatsApp link (after the number). — Code
-- [ ] Privacy policy and terms pages, linked from the footer and checkout (after the wording). — Code
+- [x] Privacy policy and terms pages, linked from the footer and checkout (drafts until approved). — Code
 - [ ] Size chart numbers (after you send them). — Code
 - [ ] Clear test data (after you decide). — Code
 - [x] Product page matches Figma frame 02 (no star rating until there are real reviews). — Code

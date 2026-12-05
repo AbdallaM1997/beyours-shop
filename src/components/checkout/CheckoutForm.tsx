@@ -24,6 +24,7 @@ export function CheckoutForm({ zones, methods, defaultEmail, defaultPhone }: Pro
   const t = useTranslations("checkout");
   const tc = useTranslations("cart");
   const tp = useTranslations("product");
+  const tl = useTranslations("legal");
   const locale = useLocale() as Locale;
   const router = useRouter();
   const items = useCart();
@@ -222,6 +223,12 @@ export function CheckoutForm({ zones, methods, defaultEmail, defaultPhone }: Pro
         <Button type="submit" disabled={busy} className="w-full">
           {busy ? t("placing") : method === "cod" ? t("placeOrder") : t("payNow")}
         </Button>
+        <p className="text-center text-sm">
+          {tl.rich("checkoutAgree", {
+            terms: (c) => <Link href="/terms" target="_blank" className="font-bold underline">{c}</Link>,
+            privacy: (c) => <Link href="/privacy" target="_blank" className="font-bold underline">{c}</Link>,
+          })}
+        </p>
         <Link href="/cart" className="text-center font-bold underline">{t("backToCart")}</Link>
       </aside>
     </form>

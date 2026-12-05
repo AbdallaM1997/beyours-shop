@@ -44,11 +44,15 @@ export const OG_LOCALE: Record<Locale, string> = { ar: "ar_EG", en: "en_US" };
 
 export type SitemapEntry = { url: string; alternates: { languages: Record<string, string> }; changeFrequency: "daily" | "weekly" | "monthly"; priority: number };
 
-/** Every public page and product in both languages, each listing its other-language twin. */
-export function sitemapEntries(base: string, productSlugs: string[]): SitemapEntry[] {
+/**
+ * Every public page and product in both languages, each listing its other-language twin.
+ * `extraPaths` are low-priority pages such as the privacy policy and terms once approved.
+ */
+export function sitemapEntries(base: string, productSlugs: string[], extraPaths: readonly string[] = []): SitemapEntry[] {
   const pages = [
     ...PUBLIC_PATHS.map((path) => ({ path, changeFrequency: path === "" || path === "/shop" ? ("daily" as const) : ("monthly" as const), priority: path === "" ? 1 : path === "/shop" ? 0.9 : 0.5 })),
     ...productSlugs.map((slug) => ({ path: `/product/${encodeURIComponent(slug)}`, changeFrequency: "weekly" as const, priority: 0.8 })),
+    ...extraPaths.map((path) => ({ path, changeFrequency: "monthly" as const, priority: 0.2 })),
   ];
   return pages.flatMap(({ path, changeFrequency, priority }) => {
     const { languages } = alternatesFor(base, routing.defaultLocale, path);
