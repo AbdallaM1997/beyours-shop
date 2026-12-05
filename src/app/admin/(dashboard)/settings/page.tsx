@@ -64,7 +64,7 @@ export default async function AdminSettings() {
             Edit the blank tee: price, stock, on/off
           </Link>
         )}
-        <CustomPricesForm printPrice={settings.customPrintPrice} secondSidePrice={settings.customSecondSidePrice} canEdit={isOwner} />
+        <CustomPricesForm printPrice={settings.customPrintPrice} secondSidePrice={settings.customSecondSidePrice} sleevePrice={settings.customSleevePrice} canEdit={isOwner} />
       </section>
 
       <section className={card} aria-labelledby="shipping">

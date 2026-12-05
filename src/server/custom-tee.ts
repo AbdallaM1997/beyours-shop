@@ -10,6 +10,8 @@ export type CustomTeeOffer = {
   blankPrice: Piasters;
   printPrice: Piasters | null;
   secondSidePrice: Piasters;
+  /** Null: sleeve prints not on sale. */
+  sleevePrice: Piasters | null;
   variants: { id: string; size: string; color: string; stock: number }[];
 };
 
@@ -26,7 +28,7 @@ export async function getCustomTeeOffer(): Promise<CustomTeeOffer | null> {
       .select("name_en, name_ar, base_price, is_active, product_variants(id, age_size, color, stock)")
       .eq("is_blank", true)
       .maybeSingle<{ name_en: string; name_ar: string; base_price: number; is_active: boolean; product_variants: { id: string; age_size: string; color: string; stock: number }[] }>(),
-    db.from("shop_settings").select("custom_print_price, custom_second_side_price").eq("id", 1).maybeSingle(),
+    db.from("shop_settings").select("custom_print_price, custom_second_side_price, custom_sleeve_price").eq("id", 1).maybeSingle(),
   ]);
   if (!blank) return null;
   const printPrice: number | null = settings?.custom_print_price ?? null;
@@ -36,6 +38,7 @@ export async function getCustomTeeOffer(): Promise<CustomTeeOffer | null> {
     blankPrice: blank.base_price,
     printPrice,
     secondSidePrice: settings?.custom_second_side_price ?? 0,
+    sleevePrice: settings?.custom_sleeve_price ?? null,
     variants: blank.product_variants.map((v) => ({ id: v.id, size: v.age_size, color: v.color, stock: v.stock })),
   };
 }

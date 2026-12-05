@@ -136,14 +136,14 @@
     },
     "canvas": {
       "toolbar": "Editor tools",
-      "printArea": "Print area · 25 × 30 cm",
+      "printArea": "Print area · {width} × {height} cm",
       "front": "Front",
       "back": "Back",
       "undo": "Undo",
       "redo": "Redo",
       "checked": "Every design is checked by our team before printing",
       "empty": "Add text, a sticker or a photo, or let the AI draw something.",
-      "editor": "Design editor for the {side} of the tee",
+      "editor": "Design editor: {side}",
       "views": "Preview",
       "view2d": "2D",
       "view3d": "3D",
@@ -151,7 +151,7 @@
       "three": {
         "sticker": "3D preview · drag to spin",
         "label": "3D preview of your tee. Drag to turn it, or use the buttons below.",
-        "drag": "Drag the shirt to rotate 360°",
+        "drag": "Drag to spin · tap a design on the tee to move it",
         "angle": "Turn the tee",
         "zoomIn": "Zoom in",
         "zoomOut": "Zoom out",
@@ -164,8 +164,20 @@
         "threeQuarterLeft": "¾ Left",
         "side": "Side",
         "back": "Back",
-        "threeQuarterRight": "¾ Right"
-      }
+        "threeQuarterRight": "¾ Right",
+        "editLayer": "Edit the selected layer",
+        "smaller": "Make it smaller",
+        "bigger": "Make it bigger",
+        "turnLeft": "Turn left",
+        "turnRight": "Turn right",
+        "removeLayer": "Remove it",
+        "done": "Done"
+      },
+      "leftSleeve": "Left sleeve",
+      "rightSleeve": "Right sleeve",
+      "areas": "Print areas",
+      "emptySleeve": "Add a small text or sticker to this sleeve.",
+      "editing": "Editing: {side}, {width} × {height} cm"
     },
     "tee": {
       "title": "Your tee",
@@ -224,7 +236,8 @@
         "upload": "The upload didn't finish. Check your connection and try again.",
         "unavailable": "Saving isn't available right now. Please try again later.",
         "error": "We couldn't save your design. Please try again."
-      }
+      },
+      "noSleeves": "Sleeve prints go on sale soon. Remove the sleeve layers to order this tee now, or save it for later."
     }
   },
   "footer": {

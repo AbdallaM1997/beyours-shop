@@ -1,6 +1,7 @@
 "use server";
 
 import { checkoutSchema, fieldErrors, priceOrder, type CheckoutInput, type OrderDesign, type PricingVariant } from "@/lib/checkout";
+import { STUDIO_SIDES } from "@/lib/studio";
 import { createServiceClient } from "@/lib/supabase/server";
 import { createPaymobCheckout, paymobConfig } from "./paymob";
 import { notifyOrder } from "./order-notifications";
@@ -19,7 +20,7 @@ async function loadOrderDesigns(db: ReturnType<typeof createServiceClient>, ids:
   const mine = (data ?? []).filter(
     (d) => d.saved_at && d.color && d.size && ((userId && d.owner_id === userId) || (visitorId && d.visitor_id === visitorId)),
   );
-  return new Map(mine.map((d) => [d.id, { color: d.color, size: d.size, sides: Object.keys(d.print_paths ?? {}).length }]));
+  return new Map(mine.map((d) => [d.id, { color: d.color, size: d.size, sides: STUDIO_SIDES.filter((s) => !!(d.print_paths as Record<string, string> | null)?.[s]) }]));
 }
 
 export type PlaceOrderResult =
@@ -54,7 +55,7 @@ export async function placeOrder(input: CheckoutInput): Promise<PlaceOrderResult
       .in("id", d.items.map((i) => i.variantId))
       .returns<PricingVariant[]>(),
     getUser(),
-    db.from("shop_settings").select("custom_print_price, custom_second_side_price").eq("id", 1).maybeSingle(),
+    db.from("shop_settings").select("custom_print_price, custom_second_side_price, custom_sleeve_price").eq("id", 1).maybeSingle(),
   ]);
   if (!zone) return { ok: false, error: "invalid", fields: { zoneId: "invalid" } };
   if (variantsError) {
@@ -65,7 +66,11 @@ export async function placeOrder(input: CheckoutInput): Promise<PlaceOrderResult
   const designs = await loadOrderDesigns(db, designIds, user?.id ?? null);
   const priced = priceOrder(d.items, variants ?? [], zone.fee, {
     designs,
-    prices: { printPrice: settings?.custom_print_price ?? null, secondSidePrice: settings?.custom_second_side_price ?? 0 },
+    prices: {
+      printPrice: settings?.custom_print_price ?? null,
+      secondSidePrice: settings?.custom_second_side_price ?? 0,
+      sleevePrice: settings?.custom_sleeve_price ?? null,
+    },
   });
   if (!priced.ok) return { ok: false, error: priced.error, variantId: priced.variantId };
 

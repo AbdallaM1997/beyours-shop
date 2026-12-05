@@ -5,26 +5,44 @@ import { cartSubtotal } from "@/lib/price";
 import { parsePrintPricesForm } from "@/lib/shop-settings";
 
 describe("customPrintPrice", () => {
-  const prices = { printPrice: 15000, secondSidePrice: 8000 };
+  const prices = { printPrice: 15000, secondSidePrice: 8000, sleevePrice: 4000 };
   it("charges one side, plus the extra for a second side", () => {
-    expect(customPrintPrice(1, prices)).toBe(15000);
-    expect(customPrintPrice(2, prices)).toBe(23000);
+    expect(customPrintPrice(["front"], prices)).toBe(15000);
+    expect(customPrintPrice(["back"], prices)).toBe(15000);
+    expect(customPrintPrice(["front", "back"], prices)).toBe(23000);
   });
-  it("is off sale without a print price, and needs something to print", () => {
-    expect(customPrintPrice(1, { printPrice: null, secondSidePrice: 0 })).toBeNull();
-    expect(customPrintPrice(0, prices)).toBeNull();
+  it("adds the sleeve price per sleeve, and a sleeves-only design pays the print price for its first", () => {
+    expect(customPrintPrice(["front", "leftSleeve"], prices)).toBe(19000);
+    expect(customPrintPrice(["front", "back", "leftSleeve", "rightSleeve"], prices)).toBe(31000);
+    expect(customPrintPrice(["rightSleeve"], prices)).toBe(15000);
+    expect(customPrintPrice(["leftSleeve", "rightSleeve"], prices)).toBe(19000);
+    expect(customPrintPrice(["front", "front"], prices)).toBe(15000);
+  });
+  it("is off sale without a print price, needs something to print, and sleeves need their price", () => {
+    expect(customPrintPrice(["front"], { printPrice: null, secondSidePrice: 0, sleevePrice: 4000 })).toBeNull();
+    expect(customPrintPrice([], prices)).toBeNull();
+    expect(customPrintPrice(["front", "leftSleeve"], { ...prices, sleevePrice: null })).toBeNull();
+    expect(customPrintPrice(["front", "back"], { ...prices, sleevePrice: null })).toBe(23000);
+    expect(customPrintPrice(["front", "leftSleeve"], { ...prices, sleevePrice: 0 })).toBe(15000);
   });
 });
 
 describe("parsePrintPricesForm", () => {
   it("reads EGP into piasters", () => {
-    expect(parsePrintPricesForm({ printPrice: "150", secondSidePrice: "80.5" })).toEqual({ ok: true, prices: { printPrice: 15000, secondSidePrice: 8050 } });
+    expect(parsePrintPricesForm({ printPrice: "150", secondSidePrice: "80.5", sleevePrice: "40" })).toEqual({
+      ok: true,
+      prices: { printPrice: 15000, secondSidePrice: 8050, sleevePrice: 4000 },
+    });
   });
-  it("treats an empty print price as not on sale and an empty second side as free", () => {
-    expect(parsePrintPricesForm({ printPrice: " ", secondSidePrice: "" })).toEqual({ ok: true, prices: { printPrice: null, secondSidePrice: 0 } });
+  it("treats an empty print price as not on sale, an empty second side as free and empty sleeves as not on sale", () => {
+    expect(parsePrintPricesForm({ printPrice: " ", secondSidePrice: "", sleevePrice: "" })).toEqual({ ok: true, prices: { printPrice: null, secondSidePrice: 0, sleevePrice: null } });
+    expect(parsePrintPricesForm({ printPrice: "150", sleevePrice: "0" })).toMatchObject({ ok: true, prices: { sleevePrice: 0 } });
   });
   it("flags nonsense and a zero print price", () => {
-    expect(parsePrintPricesForm({ printPrice: "abc", secondSidePrice: "-5" })).toEqual({ ok: false, fields: { printPrice: "price", secondSidePrice: "price" } });
+    expect(parsePrintPricesForm({ printPrice: "abc", secondSidePrice: "-5", sleevePrice: "x" })).toEqual({
+      ok: false,
+      fields: { printPrice: "price", secondSidePrice: "price", sleevePrice: "price" },
+    });
     expect(parsePrintPricesForm({ printPrice: "0" })).toEqual({ ok: false, fields: { printPrice: "price" } });
   });
 });

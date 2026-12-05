@@ -98,6 +98,13 @@ describe("checkScene", () => {
     expect(checkScene({ sides: { front: { objects: [text()] } } }, 0, ["front", "back"])).toMatchObject({ problem: "sides_mismatch" });
     expect(checkScene({ sides: { front: { objects: [text()] }, back: { objects: [text()] } } }, 0, ["back", "front"])).toMatchObject({ ok: true });
   });
+
+  it("knows the sleeves", () => {
+    const scene = { sides: { front: { objects: [text()] }, leftSleeve: { objects: [text()] }, rightSleeve: { objects: [text(false)] } } };
+    expect(checkScene(scene, 0, ["leftSleeve", "front"])).toEqual({ ok: true, scene });
+    expect(printSidesOf(scene)).toEqual(["front", "leftSleeve"]);
+    expect(checkScene(scene, 0, ["front"])).toMatchObject({ problem: "sides_mismatch" });
+  });
 });
 
 describe("resolveScene", () => {

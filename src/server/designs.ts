@@ -17,7 +17,7 @@ import {
 } from "@/lib/design";
 import { readPngSize } from "@/lib/png";
 import type { TeeColor } from "@/lib/products";
-import { PRINT_PX, STUDIO_SIDES, type StudioSide } from "@/lib/studio";
+import { printPx, STUDIO_SIDES, type StudioSide } from "@/lib/studio";
 import { createServiceClient } from "@/lib/supabase/server";
 import { getUser } from "@/server/session";
 import { currentVisitorId, type Who } from "@/server/visitor";
@@ -121,7 +121,7 @@ export type FinishResult = { ok: true } | { ok: false; reason: SceneProblem | "n
 
 /**
  * Step 2 of saving: check that every planned file arrived and the print files are exactly
- * 2953 × 3543, check the scene, then mark the design saved.
+ * their area's size (front / back 2953 × 3543, sleeves 945 × 945), check the scene, then mark the design saved.
  */
 export async function finishDesign(who: Who, id: string, rawScene: unknown): Promise<FinishResult> {
   const db = createServiceClient();
@@ -151,7 +151,8 @@ export async function finishDesign(who: Who, id: string, rawScene: unknown): Pro
   for (const s of printSides) {
     const head = await readHead(PRINT_BUCKET, printPaths[s]!);
     const size = head && readPngSize(head);
-    if (!size || size.width !== PRINT_PX.width || size.height !== PRINT_PX.height) return { ok: false, reason: "bad_print" };
+    const want = printPx(s);
+    if (!size || size.width !== want.width || size.height !== want.height) return { ok: false, reason: "bad_print" };
   }
 
   const { error } = await db.from("designs").update({ canvas_json: check.scene, saved_at: new Date().toISOString() }).eq("id", id);

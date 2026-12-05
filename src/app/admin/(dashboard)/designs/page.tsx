@@ -59,7 +59,7 @@ export default async function AdminDesigns({ searchParams }: Props) {
                   <Link href={`/admin/designs/${d.id}`} className="font-display text-lg font-bold underline">
                     {orders.length ? orders.map((o) => `#${o.number}`).join(", ") : "No open order"}
                   </Link>
-                  <span>{statusLabel(d.color)} tee · {d.size} yrs · {d.sides.join(" + ")}</span>
+                  <span>{statusLabel(d.color)} tee · {d.size} yrs · {d.sides.map((s) => s.replace("Sleeve", " sleeve")).join(" + ")}</span>
                   {orders.map((o) => (
                     <span key={o.id} className="text-muted">
                       {o.customerName} · {statusLabel(o.status)} · {o.paymentMethod.toUpperCase()} {statusLabel(o.paymentStatus).toLowerCase()}

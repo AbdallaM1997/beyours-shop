@@ -3,10 +3,11 @@
 import { useLocale, useTranslations } from "next-intl";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { cart } from "@/components/cart/cart-store";
+import { burst, flyToCart } from "@/components/motion/effects";
 import { customPrintPrice } from "@/lib/custom-tee";
 import { formatNumber } from "@/lib/price";
 import { colorToken, type TeeColor } from "@/lib/products";
-import { STICKERS } from "@/lib/studio";
+import { isSleeve, STICKERS, STUDIO_SIDES } from "@/lib/studio";
 import type { StudioStyle } from "@/server/ai/guard";
 import type { CustomTeeOffer } from "@/server/custom-tee";
 import type { EditableDesign } from "@/server/designs";
@@ -20,7 +21,17 @@ import { TeePanel } from "./TeePanel";
 
 type AiReply = { images?: { mimeType: string; data: string }[]; remaining?: number; reason?: string };
 
-const EMPTY: EditorState = { side: "front", layers: [], selectedId: null, canUndo: false, canRedo: false, empty: true, printSides: 0, revision: 0 };
+const EMPTY: EditorState = {
+  side: "front",
+  layers: [],
+  selectedId: null,
+  canUndo: false,
+  canRedo: false,
+  empty: true,
+  printed: [],
+  counts: Object.fromEntries(STUDIO_SIDES.map((s) => [s, 0])) as EditorState["counts"],
+  revision: 0,
+};
 
 type Props = {
   aiAvailable: boolean;
@@ -64,6 +75,8 @@ export function Studio({ aiAvailable, limit, signedIn, initial, loadFailed, offe
   const [saveError, setSaveError] = useState<string | null>(loadFailed ? t("save.loadFailed") : null);
   const [opened, setOpened] = useState(false);
   const [addedId, setAddedId] = useState<string | null>(null);
+  const stageRef = useRef<HTMLElement>(null);
+  const saveRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!aiAvailable) return;
@@ -126,6 +139,7 @@ export function Studio({ aiAvailable, limit, signedIn, initial, loadFailed, offe
         size,
       };
       setSaved(mark);
+      burst(saveRef.current, { count: 14, distance: 90 });
       return mark;
     } catch (err) {
       console.error("save failed", err);
@@ -138,9 +152,13 @@ export function Studio({ aiAvailable, limit, signedIn, initial, loadFailed, offe
 
   // Custom tee for the chosen colour and size: the blank's stock and the price for the printed sides.
   const variant = offer?.variants.find((v) => v.color === color && v.size === size);
-  const print = offer ? customPrintPrice(Math.max(1, state.printSides), offer) : null;
+  // Priced as the front alone until something is on the tee.
+  const areas = state.printed.length ? state.printed : (["front"] as const);
+  const print = offer ? customPrintPrice(areas, offer) : null;
+  const sleevesOff = !!offer?.onSale && offer.sleevePrice === null && areas.some(isSleeve);
   const order: OrderOffer = {
     onSale: !!offer?.onSale && print !== null,
+    noSleeves: sleevesOff,
     price: offer && print !== null ? offer.blankPrice + print : null,
     soldOut: !variant || variant.stock < 1,
     added: !dirty && !!saved && addedId === saved.id,
@@ -151,6 +169,7 @@ export function Studio({ aiAvailable, limit, signedIn, initial, loadFailed, offe
     // Save first if the design changed: the cart line points at a saved design.
     const mark = !dirty && saved ? saved : await onSave();
     if (!mark) return;
+    void flyToCart(stageRef.current?.querySelector("[aria-busy]") ?? stageRef.current, mark.previewData);
     cart.add({
       variantId: variant.id,
       slug: "custom-tee",
@@ -247,7 +266,7 @@ export function Studio({ aiAvailable, limit, signedIn, initial, loadFailed, offe
         />
       </section>
 
-      <section className="order-1 lg:order-2 lg:px-6 lg:py-8">
+      <section ref={stageRef} className="order-1 lg:order-2 lg:px-6 lg:py-8">
         <StudioStage color={colorToken(color)} state={state} onReady={onReady} onChange={setState} />
       </section>
 
@@ -271,7 +290,7 @@ export function Studio({ aiAvailable, limit, signedIn, initial, loadFailed, offe
           onText={(text, done) => editor.current?.setText(text, done)}
           onTextColor={(c) => editor.current?.setTextColor(c)}
         />
-        <div className="mt-5 flex flex-col gap-3">
+        <div ref={saveRef} className="mt-5 flex flex-col gap-3">
           {opened && dirty && <p className="rounded-2xl bg-mist p-3 text-sm">{t("save.opened")}</p>}
           <SaveBox
             empty={state.empty}

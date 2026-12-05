@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { checkCost, imageCost, roundCost } from "@/lib/ai-cost";
 import { formatNumber } from "@/lib/price";
 import { removeLightBackground } from "@/lib/remove-background";
-import { cmToPx, DESIGN_UNITS, placeImage, PRINT_MULTIPLIER, PRINT_PX, printAreaStyle, printDpi } from "@/lib/studio";
+import { cmToPx, DESIGN_UNITS, designUnits, placeImage, PRINT_MULTIPLIER, PRINT_PX, printAreaStyle, printDpi, printPx, STUDIO_SIDES } from "@/lib/studio";
 import { buildEditPrompt, buildPhotoPrompt, DAILY_IP_LIMIT, isOverDailyLimit } from "@/server/ai/guard";
 
 describe("Studio print geometry", () => {
@@ -34,6 +34,17 @@ describe("Studio print geometry", () => {
 
   it("overlays the print area on the tee drawing in percentages", () => {
     expect(printAreaStyle()).toEqual({ left: "29.250%", top: "25.952%", width: "41.500%", height: "47.619%" });
+    expect(printAreaStyle("leftSleeve")).toEqual({ left: "31.250%", top: "28.571%", width: "37.500%", height: "35.714%" });
+  });
+
+  it("has four print areas: 8 × 8 cm sleeves next to the 25 × 30 cm front and back", () => {
+    expect(STUDIO_SIDES).toEqual(["front", "back", "leftSleeve", "rightSleeve"]);
+    expect(designUnits("back")).toEqual(DESIGN_UNITS);
+    expect(designUnits("rightSleeve")).toEqual({ width: 160, height: 160 });
+    expect(printPx("leftSleeve")).toEqual({ width: 945, height: 945 });
+    // One scale for every area: a sleeve's scene fills its print file.
+    expect(designUnits("leftSleeve").width * PRINT_MULTIPLIER).toBeCloseTo(945, 0);
+    expect(placeImage(100, 100, 0.5, "leftSleeve")).toEqual({ scale: 0.8, left: 40, top: 40 });
   });
 });
 
