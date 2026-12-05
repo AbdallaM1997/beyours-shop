@@ -1,5 +1,8 @@
 import type { Metadata } from "next";
+import { hasLocale } from "next-intl";
 import { getTranslations, setRequestLocale } from "next-intl/server";
+import { routing } from "@/i18n/routing";
+import { pageMetadata } from "@/lib/seo";
 import { StudioLoader } from "@/components/studio/StudioLoader";
 import { aiConfigured } from "@/server/ai/client";
 import { DAILY_LIMIT } from "@/server/ai/guard";
@@ -12,7 +15,7 @@ type Props = { params: Promise<{ locale: string }>; searchParams: Promise<{ desi
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { locale } = await params;
   const t = await getTranslations({ locale, namespace: "studio" });
-  return { title: `${t("title")} · BeYours` };
+  return pageMetadata({ locale: hasLocale(routing.locales, locale) ? locale : routing.defaultLocale, path: "/studio", title: `${t("title")} · BeYours`, description: t("subtitle") });
 }
 
 export default async function StudioPage({ params, searchParams }: Props) {

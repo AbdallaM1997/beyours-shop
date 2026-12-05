@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { hasLocale, NextIntlClientProvider } from "next-intl";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { routing } from "@/i18n/routing";
+import { OG_LOCALE, SITE_NAME, siteBaseUrl } from "@/lib/seo";
 import { Nav } from "@/components/layout/Nav";
 import { Footer } from "@/components/layout/Footer";
 import "@fontsource/fredoka/600.css";
@@ -23,7 +24,16 @@ export function generateStaticParams() {
 export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }): Promise<Metadata> {
   const { locale } = await params;
   const t = await getTranslations({ locale, namespace: "meta" });
-  return { title: t("title"), description: t("description") };
+  const lang = hasLocale(routing.locales, locale) ? locale : routing.defaultLocale;
+  // Defaults; storefront pages add their own canonical link and language alternates (pageMetadata).
+  return {
+    metadataBase: new URL(siteBaseUrl()),
+    title: t("title"),
+    description: t("description"),
+    applicationName: SITE_NAME,
+    openGraph: { type: "website", siteName: SITE_NAME, title: t("title"), description: t("description"), locale: OG_LOCALE[lang] },
+    twitter: { card: "summary_large_image", title: t("title"), description: t("description") },
+  };
 }
 
 export default async function LocaleLayout({

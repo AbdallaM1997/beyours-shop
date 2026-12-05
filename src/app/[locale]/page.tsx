@@ -1,17 +1,25 @@
+import type { Metadata } from "next";
 import Image from "next/image";
 import { useLocale, useTranslations } from "next-intl";
-import { setRequestLocale } from "next-intl/server";
+import { getTranslations, setRequestLocale } from "next-intl/server";
 import { Link } from "@/i18n/navigation";
 import { ButtonLink } from "@/components/ui/Button";
 import { ProductCard } from "@/components/ui/ProductCard";
 import { TeeShape } from "@/components/ui/TeeShape";
 import { formatPrice } from "@/lib/price";
+import { pageMetadata } from "@/lib/seo";
 import { getNewDrop } from "@/server/products";
 import { colorToken, type CatalogProduct } from "@/lib/products";
 import type { Locale } from "@/i18n/routing";
 
 // Re-fetch the catalog at most every 5 minutes (ISR).
 export const revalidate = 300;
+
+export async function generateMetadata({ params }: { params: Promise<{ locale: Locale }> }): Promise<Metadata> {
+  const { locale } = await params;
+  const t = await getTranslations({ locale, namespace: "meta" });
+  return pageMetadata({ locale, path: "", title: t("title"), description: t("description") });
+}
 
 export default async function HomePage({ params }: { params: Promise<{ locale: Locale }> }) {
   const { locale } = await params;
