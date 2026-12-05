@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { notFound } from "next/navigation";
+import { preload } from "react-dom";
 import { hasLocale, NextIntlClientProvider } from "next-intl";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { routing } from "@/i18n/routing";
@@ -49,6 +50,9 @@ export default async function LocaleLayout({
   const { locale } = await params;
   if (!hasLocale(routing.locales, locale)) notFound();
   setRequestLocale(locale);
+  // Arabic headings (titles are often the largest thing on screen) shouldn't wait for the CSS to
+  // find their font. Same address as the @font-face in globals.css.
+  if (locale === "ar") preload("/fonts/baloo-bhaijaan-2-arabic-700-normal.woff2", { as: "font", type: "font/woff2", crossOrigin: "anonymous" });
 
   return (
     <html lang={locale} dir={locale === "ar" ? "rtl" : "ltr"}>

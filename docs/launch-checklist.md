@@ -110,8 +110,8 @@ performance pass. What's left is mostly real content, live accounts and a deploy
 - [ ] Size chart numbers (after you send them). — Code
 - [ ] Clear test data (after you decide). — Code
 - [x] Product page matches Figma frame 02 (no star rating until there are real reviews). — Code
-- [ ] Optional speed-ups: preload the Arabic heading font; load Fabric lazily so the Studio panels
-      show before the editor (the editor is ready after about 2.9 s on a slow phone). — Code
+- [x] Speed-ups: the Studio panels show before the editor code arrives, and Arabic headings get
+      their font early (no late font switch). — Code
 
 ## 4. Beta test (after sections 1 and 2)
 
