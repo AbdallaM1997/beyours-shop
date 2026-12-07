@@ -2,9 +2,10 @@
 
 import Image from "next/image";
 import { useLocale, useTranslations } from "next-intl";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Link } from "@/i18n/navigation";
 import { cart } from "@/components/cart/cart-store";
+import { burst, flyToCart } from "@/components/motion/effects";
 import { QtyStepper } from "@/components/cart/QtyStepper";
 import { Badge } from "@/components/ui/Badge";
 import { Button, ButtonLink } from "@/components/ui/Button";
@@ -25,6 +26,7 @@ export function ProductPurchase({ product }: { product: ProductDetail }) {
   const [qty, setQty] = useState(1);
   const [added, setAdded] = useState(false);
   const [photoIndex, setPhotoIndex] = useState(0);
+  const picture = useRef<HTMLDivElement>(null);
   const photo = product.images[photoIndex] ?? null;
 
   const variant = size ? findVariant(product.variants, size, color) : undefined;
@@ -38,8 +40,10 @@ export function ProductPurchase({ product }: { product: ProductDetail }) {
     if (size && (findVariant(product.variants, size, c)?.stock ?? 0) < 1) setSize(null);
   }
 
-  function addToCart() {
+  function addToCart(e: React.MouseEvent<HTMLButtonElement>) {
     if (!variant || variant.stock < 1) return;
+    burst(e.currentTarget, { count: 12, distance: 70 });
+    void flyToCart(picture.current);
     cart.add({
       variantId: variant.id,
       slug: product.slug,
@@ -56,21 +60,24 @@ export function ProductPurchase({ product }: { product: ProductDetail }) {
   return (
     <div className="grid gap-8 md:grid-cols-2 md:gap-14">
       <div className="flex flex-col gap-3">
-        <div className="relative aspect-square overflow-hidden rounded-3xl border-[3px] border-ink bg-mist">
+        <div ref={picture} className="relative aspect-square overflow-hidden rounded-3xl border-[3px] border-ink bg-mist">
           {product.isNew && <Badge className="absolute start-4 top-4 z-10 text-base">{t("new")}</Badge>}
           {photo ? (
             <Image
+              key={photo}
               src={photo}
               alt={t("photoOf", { name: product.name[locale], n: photoIndex + 1, total: product.images.length })}
               fill
               priority
               sizes="(min-width: 768px) 50vw, 100vw"
-              className="object-cover"
+              className="animate-rise object-cover"
             />
           ) : (
             <>
-              <TeeShape color={colorToken(color)} className="absolute inset-[12%]" />
-              <Image src="/brand/bolt.png" alt="" width={70} height={118} className="absolute left-1/2 top-[36%] w-[16%] -translate-x-1/2" />
+              <div key={color} className="absolute inset-[12%] animate-pop-in">
+                <TeeShape color={colorToken(color)} className="size-full animate-sway" />
+              </div>
+              <Image src="/brand/bolt.png" alt="" width={70} height={118} className="absolute left-1/2 top-[36%] w-[16%] -translate-x-1/2 animate-float" />
             </>
           )}
         </div>
@@ -115,8 +122,8 @@ export function ProductPurchase({ product }: { product: ProductDetail }) {
                 aria-pressed={c === color}
                 aria-label={t(`colors.${c}` as "colors.white")}
                 className={cn(
-                  "size-11 rounded-full border-[3px] border-ink transition-transform",
-                  c === color ? "scale-110 shadow-sticker ring-2 ring-brand-pink ring-offset-2" : "hover:scale-105",
+                  "size-11 rounded-full border-[3px] border-ink transition-transform duration-300 ease-bouncy",
+                  c === color ? "scale-110 shadow-sticker ring-2 ring-brand-pink ring-offset-2" : "hover:-rotate-12 hover:scale-110",
                 )}
                 style={{ background: colorToken(c) }}
               />
@@ -145,8 +152,8 @@ export function ProductPurchase({ product }: { product: ProductDetail }) {
                   }}
                   aria-pressed={s === size}
                   className={cn(
-                    "min-h-10 rounded-xl border-2 border-ink px-3.5 font-display text-sm font-semibold",
-                    s === size ? "bg-ink text-paper" : "bg-paper hover:bg-mist",
+                    "min-h-10 rounded-xl border-2 border-ink px-3.5 font-display text-sm font-semibold transition-transform duration-300 ease-bouncy",
+                    s === size ? "-rotate-3 scale-110 bg-ink text-paper" : "bg-paper hover:-translate-y-0.5 hover:bg-mist",
                     out && "cursor-not-allowed border-line bg-paper text-muted line-through hover:bg-paper",
                   )}
                 >
@@ -171,8 +178,8 @@ export function ProductPurchase({ product }: { product: ProductDetail }) {
             </Button>
           </div>
           {added && (
-            <p role="status" className="flex items-center justify-between rounded-2xl border-2 border-ink bg-brand-lime px-4 py-3 font-bold">
-              {t("added")}
+            <p role="status" className="flex animate-pop-in items-center justify-between rounded-2xl border-2 border-ink bg-brand-lime px-4 py-3 font-bold">
+              <span><span aria-hidden="true" className="me-1.5 inline-block animate-twinkle">🎉</span>{t("added")}</span>
               <Link href="/cart" className="underline">{t("viewCart")}</Link>
             </p>
           )}

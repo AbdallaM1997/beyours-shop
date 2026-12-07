@@ -3,6 +3,7 @@ import { normalizeEgyptPhone } from "./auth";
 import { MAX_QTY_PER_LINE } from "./cart";
 import { customPrintPrice, type PrintPrices } from "./custom-tee";
 import { cartSubtotal, type Piasters } from "./price";
+import type { StudioSide } from "./studio";
 
 export const PAYMENT_METHODS = ["cod", "card", "wallet"] as const;
 export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
@@ -101,9 +102,9 @@ export type PricedLine = {
 };
 
 /** A saved design as checkout sees it, already checked to belong to this customer or browser. */
-export type OrderDesign = { color: string; size: string; sides: number };
+export type OrderDesign = { color: string; size: string; sides: StudioSide[] };
 export type CustomPricing = { designs: Map<string, OrderDesign>; prices: PrintPrices };
-const NO_CUSTOM: CustomPricing = { designs: new Map(), prices: { printPrice: null, secondSidePrice: 0 } };
+const NO_CUSTOM: CustomPricing = { designs: new Map(), prices: { printPrice: null, secondSidePrice: 0, sleevePrice: null } };
 
 export type PricingResult =
   | { ok: true; lines: PricedLine[]; subtotal: Piasters; shippingFee: Piasters; total: Piasters }

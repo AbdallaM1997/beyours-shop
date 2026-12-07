@@ -1,28 +1,40 @@
 "use client";
 
 import { useLocale, useTranslations } from "next-intl";
-import { Component, useEffect, useRef, useState, type ReactNode } from "react";
+import { Component, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
 import { formatNumber } from "@/lib/price";
-import type { StudioSide } from "@/lib/studio";
-import { AUTO_SPIN_DEG_PER_S, clampZoom, dragTurn, normalizeAngle, VIEW_ANGLES, viewAt, ZOOM } from "@/lib/tee-3d";
+import { AUTO_SPIN_DEG_PER_S, clampZoom, dragTurn, normalizeAngle, VIEW_ANGLES, VIEW_FACING, VIEW_FOCUS, viewAt, ZOOM } from "@/lib/tee-3d";
+import { fromTexture, STUDIO_VIEWS, textureTransform, viewLayout, type StudioView } from "@/lib/tee-pattern";
 import { resolveColor } from "./color";
-import { renderSides } from "./export";
-import { TeeScene, type Lighting } from "./TeeScene";
+import type { EditorState, StudioEditor } from "./editor";
+import { TeeScene, type Lighting, type TeeTexture, type TeeApi } from "./TeeScene";
+
+/**
+ * How the 3D tee shows: `side` beside the flat editor on computers, the same size (turn, tap and
+ * drag, Front / Back, a button to open it big); `full` with every control (zoom, spin, angle
+ * slider, the layer bar): on phones when 3D is switched on, and opened big over the page.
+ */
+export type Tee3DMode = "side" | "full";
 
 type Props = {
   /** Tee colour as a theme value, e.g. "var(--color-brand-pink)". */
   color: string;
-  /** Current scenes from the editor (read when `revision` changes). */
-  getScenes: () => Record<StudioSide, string> | null;
-  revision: number;
-  /** Side open in the editor: the preview starts facing it. */
-  side: StudioSide;
+  getEditor: () => StudioEditor | null;
+  state: EditorState;
   lighting: Lighting;
+  mode: Tee3DMode;
+  /** Open the 3D tee big (side). */
+  onExpand?: () => void;
+  /** Shape of the 3D box (CSS aspect-ratio): beside the editor it matches the flat tee. */
+  aspect?: string;
 };
 
-/** Texture width for each side's print: sharp on a phone, light on memory. */
-const TEXTURE_PX = 1024;
+/** The tee's texture (square) and each side's art drawn into it: sharp on a phone, light on memory. */
+const TEXTURE_PX = 2048;
+const ART_PX = 1400;
+/** A press that moves less than this (CSS px) is a tap, not a drag. */
+const TAP_PX = 6;
 
 /** Shows the 2D fallback note when the browser has no WebGL (old phones, some privacy settings). */
 class WebGLBoundary extends Component<{ fallback: ReactNode; children: ReactNode }, { failed: boolean }> {
@@ -35,40 +47,117 @@ class WebGLBoundary extends Component<{ fallback: ReactNode; children: ReactNode
   }
 }
 
-const round = "grid size-8 sm:size-10 place-items-center rounded-full border-2 border-ink bg-paper text-lg font-extrabold disabled:opacity-40";
+const round =
+  "grid size-8 sm:size-10 place-items-center rounded-full border-2 border-ink bg-paper text-lg font-extrabold transition-transform duration-200 ease-bouncy hover:scale-110 active:scale-90 disabled:opacity-40";
+const tool = "grid size-9 sm:size-10 place-items-center rounded-full border-2 border-ink text-lg font-extrabold transition-transform duration-200 ease-bouncy hover:-translate-y-0.5 active:scale-90";
 
-/** Figma frame 03b: the tee in 3D with drag-to-spin, a 0–360° slider, quick turns and zoom. */
-export default function Tee3D({ color, getScenes, revision, side, lighting }: Props) {
+type Pt = { x: number; y: number };
+type Drag =
+  | { kind: "spin"; id: number; x: number; startX: number; startY: number; view: StudioView | null; moved: boolean }
+  | { kind: "layer"; id: number; view: StudioView; from: Pt; origin: Pt; startX: number; startY: number; moved: boolean; last: Pt };
+
+/**
+ * Paint the tee's texture: every fabric piece in the tee colour, then each side's art through the
+ * pattern (flat tee → texture coordinates), trimmed to its piece.
+ */
+function paintTexture(target: HTMLCanvasElement, color: string, art: Partial<Record<StudioView, HTMLCanvasElement>>) {
+  target.width = TEXTURE_PX;
+  target.height = TEXTURE_PX;
+  const ctx = target.getContext("2d")!;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.fillStyle = color;
+  ctx.fillRect(0, 0, TEXTURE_PX, TEXTURE_PX);
+  for (const view of STUDIO_VIEWS) {
+    const img = art[view];
+    if (!img) continue;
+    const l = viewLayout(view);
+    for (const part of l.parts) {
+      const m = textureTransform(part.part, TEXTURE_PX);
+      ctx.save();
+      ctx.setTransform(m[0], m[1], m[2], m[3], m[4], m[5]);
+      ctx.beginPath();
+      part.piece.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+      ctx.closePath();
+      ctx.clip();
+      ctx.drawImage(img, 0, 0, l.width, l.height);
+      ctx.restore();
+    }
+  }
+}
+
+/**
+ * Figma frame 03b, and more: the tee in 3D with the design on it, sleeves included. Drag the tee to
+ * spin it; tap a layer on the tee to select it and drag it to move it across the cloth; the buttons
+ * below grow, shrink, turn or remove it. Tapping the empty back (or front) makes it the side new
+ * layers go to.
+ */
+export default function Tee3D({ color, getEditor, state, lighting, mode, onExpand, aspect = "400 / 420" }: Props) {
   const t = useTranslations("studio.canvas.three");
+  const tc = useTranslations("studio.canvas");
   const locale = useLocale();
-  const [angle, setAngle] = useState(side === "back" ? 180 : 0);
-  const [zoom, setZoom] = useState<number>(ZOOM.initial);
+  const [angle, setAngle] = useState(VIEW_FACING[state.view]);
+  const [zoom, setZoom] = useState<number>(mode === "full" ? ZOOM.initial : 1.2);
   const [spin, setSpin] = useState(false);
-  const [prints, setPrints] = useState<Partial<Record<StudioSide, HTMLCanvasElement>>>({});
+  const [texture, setTexture] = useState<TeeTexture | null>(null);
   const [colors, setColors] = useState<{ tee: string; ring: string } | null>(null);
-  const drag = useRef<{ x: number; id: number } | null>(null);
+  const [cursor, setCursor] = useState<"grab" | "move">("grab");
+  // Draw only while on screen (the page scrolls past it, or a phone's battery).
+  const [onScreen, setOnScreen] = useState(true);
+  const api = useRef<TeeApi | null>(null);
+  const drag = useRef<Drag | null>(null);
   const box = useRef<HTMLDivElement>(null);
+  // The side picked on the tee itself: the tee doesn't turn away from under the finger.
+  const pickedHere = useRef<StudioView | null>(null);
 
   useEffect(() => setColors({ tee: resolveColor(color), ring: resolveColor("var(--color-brand-blue)") }), [color]);
 
-  // Redraw the prints after each change in the editor (undo, a new layer, hiding one…).
   useEffect(() => {
-    let live = true;
-    const timer = setTimeout(async () => {
-      const scenes = getScenes();
-      if (!scenes) return;
-      try {
-        const out = await renderSides(scenes, TEXTURE_PX);
-        if (live) setPrints(out);
-      } catch (err) {
-        console.error("3D preview: couldn't draw the prints", err);
+    const el = box.current;
+    if (!el) return;
+    const io = new IntersectionObserver(([e]) => setOnScreen(e.isIntersecting));
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+
+  // Repaint the tee whenever a side's canvas repaints (a new layer, undo, a drag on the tee…), at most once a frame.
+  useEffect(() => {
+    const ed = getEditor();
+    if (!ed || !colors) return;
+    const art: Partial<Record<StudioView, HTMLCanvasElement>> = {};
+    const dirty = new Set<StudioView>(STUDIO_VIEWS);
+    const canvas = document.createElement("canvas");
+    let version = 0;
+    let frame = 0;
+    const flush = () => {
+      frame = 0;
+      for (const v of dirty) {
+        const c = ed.drawView(v, ART_PX);
+        if (c) art[v] = c;
+        else delete art[v];
       }
-    }, 120);
-    return () => {
-      live = false;
-      clearTimeout(timer);
+      dirty.clear();
+      paintTexture(canvas, colors.tee, art);
+      setTexture({ canvas, version: ++version });
     };
-  }, [getScenes, revision]);
+    const mark = (v: StudioView) => {
+      dirty.add(v);
+      if (!frame) frame = requestAnimationFrame(flush);
+    };
+    flush();
+    const off = ed.onRender(mark);
+    return () => {
+      off();
+      cancelAnimationFrame(frame);
+    };
+  }, [getEditor, colors]);
+
+  // Switching sides with the Front / Back buttons turns the tee to it.
+  useEffect(() => {
+    if (pickedHere.current === state.view) return;
+    pickedHere.current = null;
+    setSpin(false);
+    setAngle(VIEW_FACING[state.view]);
+  }, [state.view]);
 
   useEffect(() => {
     if (!spin) return;
@@ -85,112 +174,266 @@ export default function Tee3D({ color, getScenes, revision, side, lighting }: Pr
     return () => cancelAnimationFrame(frame);
   }, [spin]);
 
+  /** The side, the point on the flat tee (design units) and the layer under a screen point, if on the fabric. */
+  const probe = useCallback(
+    (x: number, y: number) => {
+      const hit = api.current?.hit(x, y);
+      const at = hit && fromTexture(hit.uv);
+      if (!at) return null;
+      return { view: at.view, at: at.point, layer: getEditor()?.layerAt(at.view, at.point.x, at.point.y) ?? null };
+    },
+    [getEditor],
+  );
+
+  const onApi = useCallback((a: TeeApi | null) => void (api.current = a), []);
+
+  function onPointerDown(e: React.PointerEvent<HTMLDivElement>) {
+    e.currentTarget.setPointerCapture(e.pointerId);
+    setSpin(false);
+    const ed = getEditor();
+    const p = probe(e.clientX, e.clientY);
+    if (ed && p?.layer) {
+      pickedHere.current = p.view;
+      ed.pick(p.view, p.layer);
+      const origin = ed.selectedPosition() ?? { x: 0, y: 0 };
+      drag.current = { kind: "layer", id: e.pointerId, view: p.view, from: p.at, origin, startX: e.clientX, startY: e.clientY, moved: false, last: origin };
+      return;
+    }
+    drag.current = { kind: "spin", id: e.pointerId, x: e.clientX, startX: e.clientX, startY: e.clientY, view: p?.view ?? null, moved: false };
+  }
+
+  function onPointerMove(e: React.PointerEvent<HTMLDivElement>) {
+    const d = drag.current;
+    if (!d || d.id !== e.pointerId) {
+      // Hovering: a hand over the tee, arrows over a layer.
+      if (e.pointerType === "mouse") setCursor(probe(e.clientX, e.clientY)?.layer ? "move" : "grab");
+      return;
+    }
+    if (!d.moved && Math.hypot(e.clientX - d.startX, e.clientY - d.startY) < TAP_PX) return;
+    d.moved = true;
+    if (d.kind === "spin") {
+      const dx = e.clientX - d.x;
+      d.x = e.clientX;
+      setAngle((a) => normalizeAngle(a + dragTurn(dx, box.current?.clientWidth ?? 0)));
+      return;
+    }
+    // Follow the finger across the fabric of the same side (off the tee, or round the other side, it waits).
+    const p = probe(e.clientX, e.clientY);
+    if (!p || p.view !== d.view) return;
+    const l = viewLayout(d.view);
+    d.last = { x: clamp(d.origin.x + p.at.x - d.from.x, 0, l.width), y: clamp(d.origin.y + p.at.y - d.from.y, 0, l.height) };
+    getEditor()?.moveSelectedTo(d.last.x, d.last.y, false);
+  }
+
+  function onPointerUp(e: React.PointerEvent<HTMLDivElement>) {
+    const d = drag.current;
+    if (!d || d.id !== e.pointerId) return;
+    drag.current = null;
+    const ed = getEditor();
+    if (!ed) return;
+    if (d.kind === "layer") {
+      if (d.moved) ed.moveSelectedTo(d.last.x, d.last.y, true);
+      return;
+    }
+    // A tap on the tee: that side becomes the one being edited (nothing selected); off the tee clears the selection.
+    if (!d.moved) {
+      if (d.view) {
+        pickedHere.current = d.view;
+        ed.pick(d.view, null);
+      } else ed.deselect();
+    }
+  }
+
   const turnTo = (a: number) => {
     setSpin(false);
     setAngle(normalizeAngle(a));
   };
+  /** Front / Back: edit that side, and the tee turns to it (also when it is already that side but turned away). */
+  const showSide = (v: StudioView) => {
+    pickedHere.current = null;
+    getEditor()?.setView(v);
+    turnTo(VIEW_FACING[v]);
+  };
   const current = viewAt(angle);
   const degrees = formatNumber(Math.round(angle) % 360, locale);
+  const selected = state.layers.find((l) => l.id === state.selectedId);
+  const ed = getEditor();
+  const full = mode === "full";
+
+  const scene = (
+    <WebGLBoundary fallback={<p className="grid size-full place-items-center p-3 text-center text-xs font-bold" dir="auto">{t("unavailable")}</p>}>
+      {colors ? (
+        <TeeScene
+          color={colors.tee}
+          ringColor={colors.ring}
+          texture={texture}
+          angle={angle}
+          zoom={zoom}
+          focus={VIEW_FOCUS[state.view]}
+          lighting={lighting}
+          paused={!onScreen}
+          onApi={onApi}
+        />
+      ) : null}
+    </WebGLBoundary>
+  );
+
+  const sides = (
+    <div role="group" aria-label={t("sides")} className="flex justify-center gap-1.5">
+      {STUDIO_VIEWS.map((v) => (
+        <button
+          key={v}
+          type="button"
+          aria-pressed={state.view === v}
+          onClick={() => showSide(v)}
+          className={cn(
+            "rounded-full border-2 border-ink px-4 py-1 text-sm font-bold transition-transform duration-200 ease-bouncy active:scale-90",
+            state.view === v ? "bg-ink text-paper" : "bg-paper",
+          )}
+        >
+          {tc(v)}
+        </button>
+      ))}
+    </div>
+  );
 
   return (
     <div className="flex w-full flex-col items-center gap-3">
       {/* A picture of the tee: never mirrored in Arabic. */}
-      <div dir="ltr" className="relative w-full max-w-[520px]">
-        {/* Physical left: inside the LTR picture, whatever the sticker's own language. */}
-        <span dir="auto" className="absolute left-1 top-1 z-10 -rotate-3 rounded-full border-2 border-ink bg-brand-lime px-2.5 py-0.5 text-[11px] font-extrabold sm:px-3 sm:py-1 sm:text-xs">
-          {t("sticker")}
-        </span>
+      <div dir="ltr" className={cn("relative w-full", full ? "max-w-[520px]" : "rounded-3xl border-2 border-line bg-paper")}>
+        {full && (
+          // Physical left: inside the LTR picture, whatever the sticker's own language.
+          <span dir="auto" className="absolute left-1 top-1 z-10 -rotate-3 animate-wiggle rounded-full border-2 border-ink bg-brand-lime px-2.5 py-0.5 text-[11px] font-extrabold sm:px-3 sm:py-1 sm:text-xs">
+            {t("sticker")}
+          </span>
+        )}
         <div
           ref={box}
-          role="img"
+          role="application"
           aria-label={t("label")}
-          className="aspect-[400/420] w-full cursor-grab touch-pan-y select-none active:cursor-grabbing"
-          onPointerDown={(e) => {
-            drag.current = { x: e.clientX, id: e.pointerId };
-            e.currentTarget.setPointerCapture(e.pointerId);
-            setSpin(false);
-          }}
-          onPointerMove={(e) => {
-            if (drag.current?.id !== e.pointerId) return;
-            const dx = e.clientX - drag.current.x;
-            drag.current.x = e.clientX;
-            setAngle((a) => normalizeAngle(a + dragTurn(dx, box.current?.clientWidth ?? 0)));
-          }}
-          onPointerUp={() => (drag.current = null)}
+          style={{ aspectRatio: aspect }}
+          className={cn("w-full touch-none select-none", cursor === "move" ? "cursor-move" : "cursor-grab active:cursor-grabbing")}
+          onPointerDown={onPointerDown}
+          onPointerMove={onPointerMove}
+          onPointerUp={onPointerUp}
           onPointerCancel={() => (drag.current = null)}
         >
-          <WebGLBoundary
-            fallback={<p className="grid size-full place-items-center p-6 text-center font-bold" dir="auto">{t("unavailable")}</p>}
-          >
-            {colors ? (
-              <TeeScene color={colors.tee} ringColor={colors.ring} prints={prints} angle={angle} zoom={zoom} lighting={lighting} />
-            ) : null}
-          </WebGLBoundary>
+          {scene}
         </div>
 
-        <div className="absolute end-0 top-1/4 flex flex-col items-center gap-1.5">
-          <div className="flex flex-col gap-1 rounded-full border-2 border-ink bg-paper p-1">
-            <button type="button" className={round} aria-label={t("zoomIn")} disabled={zoom >= ZOOM.max} onClick={() => setZoom((z) => clampZoom(z + ZOOM.step))}>
-              +
-            </button>
-            <button type="button" className={round} aria-label={t("zoomOut")} disabled={zoom <= ZOOM.min} onClick={() => setZoom((z) => clampZoom(z - ZOOM.step))}>
+        {!full && onExpand && (
+          <button type="button" onClick={onExpand} aria-label={t("open")} className={cn(round, "absolute end-2 top-2 text-base")}>
+            ⤢
+          </button>
+        )}
+
+        {full && (
+          <div className="absolute end-0 top-1/4 flex flex-col items-center gap-1.5">
+            <div className="flex flex-col gap-1 rounded-full border-2 border-ink bg-paper p-1">
+              <button type="button" className={round} aria-label={t("zoomIn")} disabled={zoom >= ZOOM.max} onClick={() => setZoom((z) => clampZoom(z + ZOOM.step))}>
+                +
+              </button>
+              <button type="button" className={round} aria-label={t("zoomOut")} disabled={zoom <= ZOOM.min} onClick={() => setZoom((z) => clampZoom(z - ZOOM.step))}>
+                −
+              </button>
+              <button type="button" className={cn(round, spin && "bg-ink text-paper")} aria-label={t("autoSpin")} aria-pressed={spin} onClick={() => setSpin((s) => !s)}>
+                <span className={cn("inline-block", spin && "animate-spin")}>⟳</span>
+              </button>
+              <button
+                type="button"
+                className={round}
+                aria-label={t("reset")}
+                onClick={() => {
+                  setZoom(ZOOM.initial);
+                  turnTo(VIEW_FACING[state.view]);
+                }}
+              >
+                ⌂
+              </button>
+            </div>
+            <span dir="auto" className="text-[11px] font-bold text-muted">{t("autoSpin")}</span>
+          </div>
+        )}
+        {full && selected && ed && (
+          <div
+            role="group"
+            aria-label={t("editLayer")}
+            dir={locale === "ar" ? "rtl" : "ltr"}
+            className="absolute inset-x-2 bottom-2 flex animate-pop-in flex-wrap items-center justify-center gap-1.5 rounded-3xl border-2 border-ink bg-brand-lime px-2 py-1.5 shadow-sticker"
+          >
+            <span dir="auto" className="max-w-44 truncate text-sm font-extrabold">
+              {selected.kind === "text" ? `“${selected.text?.trim() ?? ""}”` : selected.name}
+              <span className="font-bold text-ink/60"> · {tc(state.view)}</span>
+            </span>
+            <button type="button" className={cn(tool, "bg-paper")} aria-label={t("smaller")} onClick={() => ed.scaleSelected(1 / 1.15)}>
               −
             </button>
-            <button type="button" className={cn(round, spin && "bg-ink text-paper")} aria-label={t("autoSpin")} aria-pressed={spin} onClick={() => setSpin((s) => !s)}>
-              ⟳
+            <button type="button" className={cn(tool, "bg-paper")} aria-label={t("bigger")} onClick={() => ed.scaleSelected(1.15)}>
+              +
             </button>
-            <button
-              type="button"
-              className={round}
-              aria-label={t("reset")}
-              onClick={() => {
-                setZoom(ZOOM.initial);
-                turnTo(0);
-              }}
-            >
-              ⌂
+            <button type="button" className={cn(tool, "bg-paper")} aria-label={t("turnLeft")} onClick={() => ed.rotateSelected(-15)}>
+              ↺
+            </button>
+            <button type="button" className={cn(tool, "bg-paper")} aria-label={t("turnRight")} onClick={() => ed.rotateSelected(15)}>
+              ↻
+            </button>
+            <button type="button" className={cn(tool, "bg-brand-pink text-paper")} aria-label={t("removeLayer")} onClick={() => ed.remove(selected.id)}>
+              ✕
+            </button>
+            <button type="button" className="rounded-full px-1.5 text-sm font-bold underline" onClick={() => ed.deselect()}>
+              {t("done")}
             </button>
           </div>
-          <span dir="auto" className="text-[11px] font-bold text-muted">{t("autoSpin")}</span>
-        </div>
+        )}
       </div>
 
-      <p dir="auto" className="rounded-full border-2 border-line bg-paper px-4 py-1.5 text-xs font-bold">
-        <span aria-hidden="true">↔ </span>
+      {sides}
+
+      <p dir="auto" className="text-center text-xs font-bold text-muted">
+        <span aria-hidden="true">👆 </span>
         {t("drag")}
       </p>
 
-      {/* 0° on the left like the slider itself, in both languages. */}
-      <label dir="ltr" className="flex w-full max-w-sm items-center gap-3 text-xs font-bold">
-        <span className="sr-only">{t("angle")}</span>
-        <span aria-hidden="true">{formatNumber(0, locale)}°</span>
-        <input
-          type="range"
-          min={0}
-          max={359}
-          step={1}
-          value={Math.round(angle) % 360}
-          aria-valuetext={`${degrees}°`}
-          onChange={(e) => turnTo(Number(e.target.value))}
-          className="h-2 flex-1 cursor-pointer accent-brand-blue"
-        />
-        <span aria-hidden="true">{formatNumber(360, locale)}°</span>
-        <span className="w-10 rounded-full bg-ink py-0.5 text-center text-paper">{degrees}°</span>
-      </label>
+      {full && (
+        <>
+          {/* 0° on the left like the slider itself, in both languages. */}
+          <label dir="ltr" className="flex w-full max-w-sm items-center gap-3 text-xs font-bold">
+            <span className="sr-only">{t("angle")}</span>
+            <span aria-hidden="true">{formatNumber(0, locale)}°</span>
+            <input
+              type="range"
+              min={0}
+              max={359}
+              step={1}
+              value={Math.round(angle) % 360}
+              aria-valuetext={`${degrees}°`}
+              onChange={(e) => turnTo(Number(e.target.value))}
+              className="h-2 flex-1 cursor-pointer accent-brand-blue"
+            />
+            <span aria-hidden="true">{formatNumber(360, locale)}°</span>
+            <span className="w-10 rounded-full bg-ink py-0.5 text-center text-paper">{degrees}°</span>
+          </label>
 
-      <div className="flex flex-wrap justify-center gap-1.5">
-        {VIEW_ANGLES.map((v) => (
-          <button
-            key={v.id}
-            type="button"
-            aria-pressed={current === v.id}
-            onClick={() => turnTo(v.angle)}
-            className={cn("rounded-full border-2 border-ink px-3 py-1 text-sm font-bold", current === v.id ? "bg-ink text-paper" : "bg-paper")}
-          >
-            {t(v.id)}
-          </button>
-        ))}
-      </div>
+          <div className="flex flex-wrap justify-center gap-1.5">
+            {VIEW_ANGLES.filter((v) => v.id !== "front" && v.id !== "back").map((v) => (
+              <button
+                key={v.id}
+                type="button"
+                aria-pressed={current === v.id}
+                onClick={() => turnTo(v.angle)}
+                className={cn(
+                  "rounded-full border-2 border-ink px-3 py-1 text-sm font-bold transition-transform duration-200 ease-bouncy active:scale-90",
+                  current === v.id ? "bg-ink text-paper" : "bg-paper",
+                )}
+              >
+                {t(v.id)}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
     </div>
   );
 }
+
+const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildPrompt, checkPrompt, isOverDailyLimit } from "@/server/ai/guard";
+import { buildEditPrompt, buildPhotoPrompt, buildPrompt, checkPrompt, isOverDailyLimit } from "@/server/ai/guard";
 
 describe("AI prompt guard", () => {
   it("accepts a normal kid idea", () => {
@@ -29,5 +29,14 @@ describe("AI prompt guard", () => {
   it("enforces the daily limit", () => {
     expect(isOverDailyLimit(9)).toBe(false);
     expect(isOverDailyLimit(10)).toBe(true);
+  });
+});
+
+describe("drawing prompts ask for the bare artwork", () => {
+  it("never a shirt mockup, always on plain white", () => {
+    for (const prompt of [buildPrompt("rocket"), buildPhotoPrompt("with a crown"), buildEditPrompt("make it green")]) {
+      expect(prompt).toContain("NOT a t-shirt mockup");
+      expect(prompt).toContain("pure white");
+    }
   });
 });

@@ -172,7 +172,7 @@ export function IdeaPanel(p: Props) {
                 p.onGenerate({ tab: tab as "cartoon" | "imagine", prompt: tab === "imagine" ? prompt : extra.trim() || t("cartoonDefault"), style })
               }
             >
-              <span aria-hidden="true">✦</span> {p.busy === "generate" ? t("generating") : t("generate")}
+              <span aria-hidden="true" className={p.busy === "generate" ? "inline-block animate-spin" : "inline-block animate-twinkle"}>✦</span> {p.busy === "generate" ? t("generating") : t("generate")}
             </Button>
             <p className="text-xs text-muted" aria-live="polite">
               {p.aiAvailable ? (p.remaining !== null ? t("left", { remaining: num(p.remaining), limit: num(p.limit) }) : " ") : t("aiOff")}
@@ -192,11 +192,11 @@ export function IdeaPanel(p: Props) {
           <p className="text-sm font-bold">{t("pickOne")}</p>
           <ul className="grid grid-cols-4 gap-2">
             {p.options.map((o) => (
-              <li key={o.n}>
+              <li key={o.src.slice(-40)} className="animate-pop-in" style={{ animationDelay: `${(o.n - 1) * 90}ms` }}>
                 <button
                   type="button"
                   onClick={() => p.onPick(o)}
-                  className="aspect-square w-full overflow-hidden rounded-2xl border-2 border-line bg-mist hover:border-ink focus-visible:border-brand-pink"
+                  className="aspect-square w-full overflow-hidden rounded-2xl border-2 border-line bg-checker transition-transform duration-300 ease-bouncy hover:-rotate-2 hover:scale-105 hover:border-ink focus-visible:border-brand-pink active:scale-95"
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element -- AI images are data URLs */}
                   <img src={o.src} alt={t("option", { n: num(o.n) })} className="size-full object-contain" />

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkoutSchema, fieldErrors, mergeItems, priceOrder, type PricingVariant } from "@/lib/checkout";
+import { checkoutSchema, fieldErrors, mergeItems, priceOrder, type OrderDesign, type PricingVariant } from "@/lib/checkout";
 
 const V1 = "11111111-1111-4111-8111-111111111111";
 const V2 = "22222222-2222-4222-8222-222222222222";
@@ -86,18 +86,18 @@ describe("priceOrder with custom designs", () => {
   const D2 = "55555555-5555-4555-8555-555555555555";
   const blank = (over: Partial<PricingVariant> = {}) =>
     variant(BLANK, { age_size: "6-7", color: "pink", stock: 3, product: { name_en: "Custom tee", name_ar: "تيشيرت بتصميمك", base_price: 30000, is_active: true, is_blank: true }, ...over });
-  const custom = (designs: Record<string, { color: string; size: string; sides: number }>, printPrice: number | null = 15000) => ({
+  const custom = (designs: Record<string, OrderDesign>, printPrice: number | null = 15000, sleevePrice: number | null = 4000) => ({
     designs: new Map(Object.entries(designs)),
-    prices: { printPrice, secondSidePrice: 8000 },
+    prices: { printPrice, secondSidePrice: 8000, sleevePrice },
   });
-  const pinkFront = { color: "pink", size: "6-7", sides: 1 };
+  const pinkFront: OrderDesign = { color: "pink", size: "6-7", sides: ["front"] };
 
   it("prices the blank plus the print, with the second side extra", () => {
     const r = priceOrder(
       [{ variantId: BLANK, qty: 1, designId: D1 }, { variantId: BLANK, qty: 2, designId: D2 }, { variantId: V1, qty: 1 }],
       [blank(), variant(V1)],
       5000,
-      custom({ [D1]: pinkFront, [D2]: { ...pinkFront, sides: 2 } }),
+      custom({ [D1]: pinkFront, [D2]: { ...pinkFront, sides: ["front", "back"] } }),
     );
     expect(r.ok && r.lines.map((l) => [l.designId, l.unitPrice, l.customPrint, l.qty])).toEqual([
       [D1, 30000, 15000, 1],
@@ -119,6 +119,8 @@ describe("priceOrder with custom designs", () => {
     expect(priceOrder([{ variantId: BLANK, qty: 1, designId: D1 }], [blank()], 0, custom({ [D1]: { ...pinkFront, color: "blue" } }))).toEqual(off);
     expect(priceOrder([{ variantId: BLANK, qty: 1, designId: D1 }], [blank()], 0, custom({ [D1]: pinkFront }, null))).toEqual(off);
     expect(priceOrder([{ variantId: BLANK, qty: 1, designId: D1 }], [blank({ product: { ...blank().product, is_active: false } })], 0, custom({ [D1]: pinkFront }))).toEqual(off);
+    // Sleeve prints without a sleeve price.
+    expect(priceOrder([{ variantId: BLANK, qty: 1, designId: D1 }], [blank()], 0, custom({ [D1]: { ...pinkFront, sides: ["front", "leftSleeve"] } }, 15000, null))).toEqual(off);
     // A design can't be printed on a ready-made tee.
     expect(priceOrder([{ variantId: V1, qty: 1, designId: D1 }], [variant(V1)], 0, custom({ [D1]: pinkFront }))).toMatchObject({ error: "unavailable" });
   });

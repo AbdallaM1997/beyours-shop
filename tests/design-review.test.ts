@@ -73,10 +73,18 @@ describe("layerReport", () => {
   };
 
   it("lists visible layers front first with picture DPI", () => {
-    const layers = layerReport(scene);
+    const layers = layerReport(scene, "6-7");
     expect(layers.map((l) => [l.side, l.kind])).toEqual([["front", "ai"], ["front", "photo"], ["back", "text"]]);
     expect(layers[0]).toMatchObject({ dpi: 63, lowRes: true });
     expect(layers[1]).toMatchObject({ dpi: 508, lowRes: false });
     expect(layers[2]).toEqual({ side: "back", kind: "text", name: "Ziad", text: "Ziad", lowRes: false });
+  });
+
+  it("measures whole-tee pictures on the design's size: smaller tees print the same picture sharper", () => {
+    const tee: DesignScene = { layout: "tee", sides: { front: { objects: [{ type: "Image", src: "asset:0", scaleX: 0.8, scaleY: 0.8, layerKind: "ai" }] } } };
+    const small = layerReport(tee, "2-3")[0].dpi!;
+    const big = layerReport(tee, "12-14")[0].dpi!;
+    expect(small).toBeGreaterThan(big);
+    expect(printFileName("leftSleeveBack", [1007], "ab0aa2d4")).toBe("order-1007-leftSleeveBack.png");
   });
 });

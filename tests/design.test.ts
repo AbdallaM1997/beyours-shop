@@ -1,6 +1,7 @@
 import { deflateSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
-import { checkScene, expiredDesigns, MAX_OBJECTS_PER_SIDE, planDesignFiles, printSidesOf, resolveScene } from "@/lib/design";
+import { checkScene, expiredDesigns, MAX_OBJECTS_PER_SIDE, planDesignFiles, printPartsOf, printSidesOf, resolveScene, toTeeScene } from "@/lib/design";
+import { chestBox, cmPerUnit } from "@/lib/tee-pattern";
 import { crc32, readPngDpi, readPngSize, setPngDpi } from "@/lib/png";
 
 /** A real, minimal RGBA PNG of the given size. */
@@ -59,51 +60,101 @@ const img = (n: number, visible = true) => ({ type: "Image", src: `asset:${n}`, 
 
 describe("planDesignFiles", () => {
   it("puts prints in print-files and the preview and pictures in uploads, under the design id", () => {
-    expect(planDesignFiles(ID, ["front"], ["png", "jpeg"]).map((f) => `${f.bucket}/${f.path} ${f.contentType}`)).toEqual([
+    expect(planDesignFiles(ID, ["front", "leftSleeveBack"], ["png", "jpeg"]).map((f) => `${f.bucket}/${f.path} ${f.contentType}`)).toEqual([
       `print-files/${ID}/front.png image/png`,
+      `print-files/${ID}/leftSleeveBack.png image/png`,
       `uploads/${ID}/preview.jpg image/jpeg`,
       `uploads/${ID}/assets/0.png image/png`,
       `uploads/${ID}/assets/1.jpg image/jpeg`,
     ]);
   });
+
+  it("reads print parts back from print_paths, old areas included", () => {
+    expect(printPartsOf({ back: "b", front: "f", rightSleeveBack: "r", other: "x" })).toEqual(["front", "back", "rightSleeveBack"]);
+    expect(printPartsOf(null)).toEqual([]);
+  });
 });
 
 describe("checkScene", () => {
-  it("accepts layers that use this design's assets and prints the visible sides", () => {
-    const scene = { sides: { front: { objects: [img(0), text()] }, back: { objects: [img(1, false)] } } };
-    expect(checkScene(scene, 2, ["front"])).toEqual({ ok: true, scene });
-    expect(printSidesOf(scene)).toEqual(["front"]);
+  const SIZE = "6-7";
+  const chest = { x: -10, y: 3, width: 20, height: 18, dpi: 300 };
+  const sleeve = { x: -4, y: 1, width: 4, height: 4, dpi: 300 };
+  const tee = (sides: object, prints: object = { front: chest }) => ({ layout: "tee", sides, prints });
+
+  it("accepts layers that use this design's assets and a placement for each print file", () => {
+    const scene = tee({ front: { objects: [img(0), text()] }, back: { objects: [img(1, false)] } });
+    expect(checkScene(scene, 2, ["front"], SIZE)).toEqual({ ok: true, scene });
+    expect(printSidesOf(scene as never)).toEqual(["front"]);
   });
 
   it("refuses pictures that aren't this design's uploads", () => {
-    const bad = (src: string) => checkScene({ sides: { front: { objects: [{ type: "Image", src }] } } }, 1, ["front"]);
+    const bad = (src: string) => checkScene(tee({ front: { objects: [{ type: "Image", src }] } }), 1, ["front"], SIZE);
     expect(bad("https://example.com/x.png")).toEqual({ ok: false, problem: "bad_asset" });
     expect(bad("data:image/png;base64,AAAA")).toEqual({ ok: false, problem: "bad_asset" });
     expect(bad("asset:1")).toEqual({ ok: false, problem: "bad_asset" });
   });
 
-  it("refuses unknown layer types, sides and shapes", () => {
-    expect(checkScene({ sides: { front: { objects: [{ type: "Group" }] } } }, 0, ["front"])).toMatchObject({ problem: "bad_scene" });
-    expect(checkScene({ sides: { sleeve: { objects: [text()] } } }, 0, ["front"])).toMatchObject({ problem: "bad_scene" });
-    expect(checkScene({ sides: { front: { objects: [{ ...text(), src: "x" }] } } }, 0, ["front"])).toMatchObject({ problem: "bad_scene" });
-    expect(checkScene(null, 0, ["front"])).toMatchObject({ problem: "bad_scene" });
+  it("refuses unknown layer types, sides and shapes, and old four-area scenes", () => {
+    expect(checkScene(tee({ front: { objects: [{ type: "Group" }] } }), 0, ["front"], SIZE)).toMatchObject({ problem: "bad_scene" });
+    expect(checkScene(tee({ leftSleeve: { objects: [text()] } }), 0, ["front"], SIZE)).toMatchObject({ problem: "bad_scene" });
+    expect(checkScene(tee({ front: { objects: [{ ...text(), src: "x" }] } }), 0, ["front"], SIZE)).toMatchObject({ problem: "bad_scene" });
+    expect(checkScene({ sides: { front: { objects: [text()] } } }, 0, ["front"], SIZE)).toMatchObject({ problem: "bad_scene" });
+    expect(checkScene(null, 0, ["front"], SIZE)).toMatchObject({ problem: "bad_scene" });
   });
 
-  it("checks size, layer count, emptiness and that print files match the visible sides", () => {
-    expect(checkScene({ sides: { front: { objects: [{ ...text(), text: "x".repeat(250_000) }] } } }, 0, ["front"])).toMatchObject({ problem: "too_big" });
-    expect(checkScene({ sides: { front: { objects: Array.from({ length: MAX_OBJECTS_PER_SIDE + 1 }, () => text()) } } }, 0, ["front"])).toMatchObject({
+  it("checks size, layer count, emptiness and that placements match the print files", () => {
+    expect(checkScene(tee({ front: { objects: [{ ...text(), text: "x".repeat(250_000) }] } }), 0, ["front"], SIZE)).toMatchObject({ problem: "too_big" });
+    expect(checkScene(tee({ front: { objects: Array.from({ length: MAX_OBJECTS_PER_SIDE + 1 }, () => text()) } }), 0, ["front"], SIZE)).toMatchObject({
       problem: "too_many_layers",
     });
-    expect(checkScene({ sides: { front: { objects: [text(false)] } } }, 0, [])).toMatchObject({ problem: "empty" });
-    expect(checkScene({ sides: { front: { objects: [text()] } } }, 0, ["front", "back"])).toMatchObject({ problem: "sides_mismatch" });
-    expect(checkScene({ sides: { front: { objects: [text()] }, back: { objects: [text()] } } }, 0, ["back", "front"])).toMatchObject({ ok: true });
+    expect(checkScene(tee({ front: { objects: [text(false)] } }), 0, [], SIZE)).toMatchObject({ problem: "empty" });
+    expect(checkScene(tee({ front: { objects: [text()] } }), 0, ["front", "back"], SIZE)).toMatchObject({ problem: "sides_mismatch" });
+    // A back print can come from front layers that carry on round a side seam.
+    expect(checkScene(tee({ front: { objects: [text()] } }, { back: chest }), 0, ["back"], SIZE)).toMatchObject({ ok: true });
+    expect(checkScene(tee({ front: { objects: [text()] }, back: { objects: [text()] } }, { front: chest, back: chest }), 0, ["back", "front"], SIZE)).toMatchObject({ ok: true });
+  });
+
+  it("keeps placements on their piece for the tee size, at a sensible resolution", () => {
+    const front = { front: { objects: [text()] } };
+    expect(checkScene(tee(front, { front: { ...chest, height: 60 } }), 0, ["front"], SIZE)).toMatchObject({ problem: "bad_scene" });
+    expect(checkScene(tee(front, { front: { ...chest, dpi: 72 } }), 0, ["front"], SIZE)).toMatchObject({ problem: "bad_scene" });
+    expect(checkScene(tee(front, { front: { ...chest, x: "1" } }), 0, ["front"], SIZE)).toMatchObject({ problem: "bad_scene" });
+    // Fits the biggest size but not the smallest.
+    const wide = { front: { ...chest, x: -20, width: 40 } };
+    expect(checkScene(tee(front, wide), 0, ["front"], "12-14")).toMatchObject({ ok: true });
+    expect(checkScene(tee(front, wide), 0, ["front"], "2-3")).toMatchObject({ problem: "bad_scene" });
+  });
+
+  it("knows each half of the sleeves", () => {
+    const scene = tee({ front: { objects: [text()] }, back: { objects: [text()] } }, { leftSleeve: sleeve, rightSleeveBack: sleeve });
+    expect(checkScene(scene, 0, ["rightSleeveBack", "leftSleeve"], SIZE)).toMatchObject({ ok: true });
+    expect(checkScene(scene, 0, ["leftSleeve"], SIZE)).toMatchObject({ problem: "sides_mismatch" });
+  });
+});
+
+describe("toTeeScene", () => {
+  it("moves an old design's areas onto the whole tee at their real size", () => {
+    const old = { sides: { front: { objects: [{ type: "IText", text: "Hi", left: 250, top: 0, scaleX: 1, scaleY: 1 }] }, leftSleeve: { objects: [text()] } } };
+    const out = toTeeScene(old, "6-7");
+    expect(out.layout).toBe("tee");
+    const k = 1 / 20 / cmPerUnit("6-7");
+    const box = chestBox("front");
+    const moved = out.sides.front!.objects[0];
+    // The old area's middle (250 units = 12.5 cm) lands on the middle of the chest.
+    expect(moved.left).toBeCloseTo(box.x + box.width / 2);
+    expect(moved.top).toBeCloseTo(box.y);
+    expect(moved.scaleX).toBeCloseTo(k);
+    // The sleeve's layers join the front view.
+    expect(out.sides.front!.objects).toHaveLength(2);
+    expect(toTeeScene(out, "6-7")).toBe(out);
   });
 });
 
 describe("resolveScene", () => {
   it("swaps asset references for URLs and asks for CORS images", () => {
-    const out = resolveScene({ sides: { front: { objects: [img(1), text()] } } }, ["u0", "u1"]);
+    const out = resolveScene({ layout: "tee", sides: { front: { objects: [img(1), text()] } }, prints: {} }, ["u0", "u1"]);
     expect(out.sides.front!.objects).toEqual([{ type: "Image", src: "u1", visible: true, crossOrigin: "anonymous" }, text()]);
+    expect(out.layout).toBe("tee");
   });
 });
 

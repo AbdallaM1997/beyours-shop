@@ -11,8 +11,10 @@ export type Saved = { id: string; previewUrl: string; link: string };
 
 /** Custom tees for the chosen colour and size. */
 export type OrderOffer = {
-  /** The owner has switched custom tees on and set a print price. */
+  /** The owner has switched custom tees on and set a print price (and a sleeve price, if it prints on a sleeve). */
   onSale: boolean;
+  /** On sale, but this design prints on a sleeve and sleeve prints have no price yet. */
+  noSleeves: boolean;
   /** Tee plus print, for display (checkout prices it again). */
   price: number | null;
   soldOut: boolean;
@@ -46,7 +48,7 @@ export function SaveBox(p: Props) {
       <h3 className="font-display text-lg font-bold">{t("title")}</h3>
 
       {showSaved ? (
-        <div className="flex gap-3" role="status">
+        <div className="flex animate-pop-in gap-3" role="status">
           {/* eslint-disable-next-line @next/next/no-img-element -- local preview of the saved design */}
           <img src={p.saved!.previewUrl} alt={t("previewAlt")} className="size-24 shrink-0 rounded-xl border-2 border-ink object-cover" />
           <div className="flex min-w-0 flex-col gap-1 text-sm">
@@ -77,9 +79,9 @@ export function SaveBox(p: Props) {
       )}
 
       {!p.order.onSale ? (
-        <p className="rounded-xl bg-mist p-3 text-sm text-muted">{t("notOnSale")}</p>
+        <p className="rounded-xl bg-mist p-3 text-sm text-muted">{t(p.order.noSleeves ? "noSleeves" : "notOnSale")}</p>
       ) : p.order.added ? (
-        <p role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-brand-lime p-3 text-sm font-bold">
+        <p role="status" className="flex animate-pop-in flex-wrap items-center justify-between gap-2 rounded-xl bg-brand-lime p-3 text-sm font-bold">
           <span>✓ {t("added")}</span>
           <Link href="/cart" className="underline">
             {t("viewCart")}
