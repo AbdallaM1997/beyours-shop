@@ -11,11 +11,11 @@ import type { EditorState, StudioEditor } from "./editor";
 import { TeeScene, type Lighting, type TeeTexture, type TeeApi } from "./TeeScene";
 
 /**
- * Where the 3D tee shows: `side` beside the flat editor on wide screens (turn, tap and drag, Front /
- * Back), `corner` as a small live card over the flat editor on phones (a tap opens it big), `full`
- * opened big over the page with every control.
+ * How the 3D tee shows: `side` beside the flat editor on computers, the same size (turn, tap and
+ * drag, Front / Back, a button to open it big); `full` with every control (zoom, spin, angle
+ * slider, the layer bar): on phones when 3D is switched on, and opened big over the page.
  */
-export type Tee3DMode = "side" | "corner" | "full";
+export type Tee3DMode = "side" | "full";
 
 type Props = {
   /** Tee colour as a theme value, e.g. "var(--color-brand-pink)". */
@@ -24,8 +24,10 @@ type Props = {
   state: EditorState;
   lighting: Lighting;
   mode: Tee3DMode;
-  /** Open the 3D tee big (side and corner). */
+  /** Open the 3D tee big (side). */
   onExpand?: () => void;
+  /** Shape of the 3D box (CSS aspect-ratio): beside the editor it matches the flat tee. */
+  aspect?: string;
 };
 
 /** The tee's texture (square) and each side's art drawn into it: sharp on a phone, light on memory. */
@@ -89,7 +91,7 @@ function paintTexture(target: HTMLCanvasElement, color: string, art: Partial<Rec
  * below grow, shrink, turn or remove it. Tapping the empty back (or front) makes it the side new
  * layers go to.
  */
-export default function Tee3D({ color, getEditor, state, lighting, mode, onExpand }: Props) {
+export default function Tee3D({ color, getEditor, state, lighting, mode, onExpand, aspect = "400 / 420" }: Props) {
   const t = useTranslations("studio.canvas.three");
   const tc = useTranslations("studio.canvas");
   const locale = useLocale();
@@ -257,7 +259,6 @@ export default function Tee3D({ color, getEditor, state, lighting, mode, onExpan
   const selected = state.layers.find((l) => l.id === state.selectedId);
   const ed = getEditor();
   const full = mode === "full";
-  const corner = mode === "corner";
 
   const scene = (
     <WebGLBoundary fallback={<p className="grid size-full place-items-center p-3 text-center text-xs font-bold" dir="auto">{t("unavailable")}</p>}>
@@ -276,25 +277,6 @@ export default function Tee3D({ color, getEditor, state, lighting, mode, onExpan
       ) : null}
     </WebGLBoundary>
   );
-
-  // On a phone: a small live tee over the corner of the flat editor; a tap opens it big.
-  if (corner) {
-    return (
-      <button
-        type="button"
-        onClick={onExpand}
-        aria-label={t("open")}
-        className="relative block w-full overflow-hidden rounded-2xl border-2 border-ink bg-paper/90 shadow-[3px_3px_0_#000] transition-transform duration-200 ease-bouncy active:scale-95"
-      >
-        <div ref={box} className="pointer-events-none aspect-[400/420] w-full">
-          {scene}
-        </div>
-        <span className="absolute left-1 top-1 rounded-full bg-brand-lime px-1.5 text-[10px] font-extrabold" aria-hidden="true">
-          3D ⤢
-        </span>
-      </button>
-    );
-  }
 
   const sides = (
     <div role="group" aria-label={t("sides")} className="flex justify-center gap-1.5">
@@ -329,7 +311,8 @@ export default function Tee3D({ color, getEditor, state, lighting, mode, onExpan
           ref={box}
           role="application"
           aria-label={t("label")}
-          className={cn("aspect-[400/420] w-full touch-none select-none", cursor === "move" ? "cursor-move" : "cursor-grab active:cursor-grabbing")}
+          style={{ aspectRatio: aspect }}
+          className={cn("w-full touch-none select-none", cursor === "move" ? "cursor-move" : "cursor-grab active:cursor-grabbing")}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}

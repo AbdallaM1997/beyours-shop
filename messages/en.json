@@ -176,7 +176,10 @@
       "rightSleeve": "Right sleeve",
       "editing": "Editing the {side} of the tee",
       "sides": "Side of the tee",
-      "anywhere": "Put things anywhere on the tee, sleeves too. Anything off the tee is trimmed."
+      "anywhere": "Put things anywhere on the tee, sleeves too. Anything off the tee is trimmed.",
+      "views": "Preview",
+      "view2d": "2D",
+      "view3d": "3D"
     },
     "tee": {
       "title": "Your tee",

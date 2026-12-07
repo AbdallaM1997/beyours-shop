@@ -69,13 +69,13 @@ function hintStyle(view: StudioView) {
   return { left: pct(b.x, l.width), top: pct(b.y, l.height), width: pct(b.width, l.width), height: pct(b.height * 0.6, l.height) };
 }
 
-/** Wide enough to show the 3D tee beside the flat editor; narrower screens get a corner card. */
+/** Computers: the 3D tee beside the flat editor, the same size. Narrower screens switch with a 2D / 3D button. */
 const WIDE = "(min-width: 1280px)";
 
 /**
  * The tee laid flat with the editor over all of it, the Front / Back switch and the toolbar above
- * it (Figma frame 03, centre), with the live 3D tee (frame 03b) always next to it: beside it on wide
- * screens, as a corner card on phones, and big over the page when opened. There are no print-area
+ * it (Figma frame 03, centre), with the live 3D tee (frame 03b): beside it at the same size on
+ * computers, or in its place on phones (2D / 3D button), and big over the page when opened. There are no print-area
  * boxes: layers go anywhere on the tee, sleeves included, and anything off the tee is trimmed. Each
  * side has its own canvas; only the one being edited shows.
  */
@@ -92,6 +92,9 @@ export function StudioStage({ color, state, onReady, onChange }: Props) {
   const [lighting, setLighting] = useState<Lighting>("studio");
   const [wide, setWide] = useState(false);
   const [big, setBig] = useState(false);
+  // Phones and small screens: which one shows.
+  const [phoneView, setPhoneView] = useState<"2d" | "3d">("2d");
+  const phone3d = !wide && phoneView === "3d";
   // three.js is big: the 3D tee loads once the editor is ready and the browser has a moment.
   const [show3d, setShow3d] = useState(false);
   const closeBig = useRef<HTMLButtonElement>(null);
@@ -188,13 +191,31 @@ export function StudioStage({ color, state, onReady, onChange }: Props) {
     };
   }, [big]);
 
-  const tee3d = (mode: "side" | "corner" | "full") => (
-    <Tee3D color={color} getEditor={getEditor} state={state} lighting={lighting} mode={mode} onExpand={() => setBig(true)} />
+  // Beside the editor the 3D box takes the flat tee's own shape, so both views are the same size.
+  const flat = viewLayout(state.view);
+  const flatAspect = `${flat.width.toFixed(1)} / ${flat.height.toFixed(1)}`;
+  const tee3d = (mode: "side" | "full") => (
+    <Tee3D color={color} getEditor={getEditor} state={state} lighting={lighting} mode={mode} onExpand={() => setBig(true)} aspect={mode === "side" ? flatAspect : undefined} />
   );
 
   return (
     <div className="flex flex-col items-center gap-4" aria-busy={!ready}>
       <div role="toolbar" aria-label={t("toolbar")} className="flex flex-wrap items-center justify-center gap-1 rounded-3xl border-2 border-ink bg-paper p-1">
+        {/* Phones and small screens: 2D or 3D (computers show both). */}
+        <div role="group" aria-label={t("views")} className="flex gap-0.5 rounded-full bg-mist p-0.5 xl:hidden">
+          {(["2d", "3d"] as const).map((v) => (
+            <button
+              key={v}
+              type="button"
+              aria-pressed={phoneView === v}
+              onClick={() => setPhoneView(v)}
+              className={cn(toolButton, phoneView === v ? (v === "3d" ? "bg-brand-lime text-ink" : "bg-ink text-paper") : "text-ink")}
+            >
+              {t(v === "2d" ? "view2d" : "view3d")}
+            </button>
+          ))}
+        </div>
+        <span className="mx-1 h-5 w-px bg-line xl:hidden" aria-hidden="true" />
         <button type="button" className={toolButton} disabled={!state.canUndo} onClick={() => editor.current?.undo()}>
           <span aria-hidden="true">↶ </span>
           {t("undo")}
@@ -205,7 +226,8 @@ export function StudioStage({ color, state, onReady, onChange }: Props) {
         </button>
         <button
           type="button"
-          className={cn(toolButton, lighting === "sun" && "bg-brand-yellow")}
+          // On phones only in 3D: lighting only changes the 3D tee.
+          className={cn(toolButton, lighting === "sun" && "bg-brand-yellow", !phone3d && "max-xl:hidden")}
           aria-pressed={lighting === "sun"}
           onClick={() => setLighting((l) => (l === "studio" ? "sun" : "studio"))}
         >
@@ -237,9 +259,9 @@ export function StudioStage({ color, state, onReady, onChange }: Props) {
         ))}
       </div>
 
-      <div className="grid w-full items-start justify-items-center gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-      {/* The tee is a picture: never mirrored in Arabic. */}
-      <div ref={stage} dir="ltr" className="relative w-full max-w-[520px]">
+      <div className="grid w-full items-start justify-items-center gap-4 xl:grid-cols-2">
+      {/* The tee is a picture: never mirrored in Arabic. Hidden, never unmounted, while 3D shows on a phone. */}
+      <div ref={stage} dir="ltr" className={cn("relative w-full max-w-[520px] xl:max-w-none", phone3d && "hidden")}>
         {STUDIO_VIEWS.map((v) => (
           <div key={v} className={cn("relative w-full", v !== state.view && "hidden")}>
             <FlatTee view={v} color={color} />
@@ -261,12 +283,14 @@ export function StudioStage({ color, state, onReady, onChange }: Props) {
         <span className="sr-only" aria-live="polite">
           {t("editing", { side: t(state.view) })}
         </span>
-        {/* Phones and small screens: the live 3D tee in the bottom corner, beside the hem. */}
-        {show3d && !wide && !big && <div className="absolute bottom-0 right-0 w-[30%] max-w-36">{tee3d("corner")}</div>}
       </div>
 
-      {/* Wide screens: the live 3D tee beside the flat editor (space kept so nothing jumps). */}
-      <div className="hidden w-full xl:block">{show3d && wide && !big ? tee3d("side") : <div className="aspect-[400/420] w-full rounded-3xl border-2 border-line bg-paper" />}</div>
+      {/* Computers: the live 3D tee beside the flat editor, the same size (space kept so nothing jumps). */}
+      <div className="hidden w-full xl:block">
+        {show3d && wide && !big ? tee3d("side") : <div style={{ aspectRatio: flatAspect }} className="w-full rounded-3xl border-2 border-line bg-paper" />}
+      </div>
+      {/* Phones: the 3D tee in place of the flat one, with every control. */}
+      {phone3d && !big && <div className="w-full max-w-[520px]">{tee3d("full")}</div>}
       </div>
 
       {big && (
