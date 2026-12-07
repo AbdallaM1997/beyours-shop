@@ -84,6 +84,7 @@ export function StudioStage({ color, state, onReady, onChange }: Props) {
   const tStudio = useTranslations("studio");
   const locale = useLocale();
   const canvasEls = useRef<Partial<Record<StudioView, HTMLCanvasElement | null>>>({});
+  const ghostEls = useRef<Partial<Record<StudioView, HTMLCanvasElement | null>>>({});
   const areaEls = useRef<Partial<Record<StudioView, HTMLDivElement | null>>>({});
   const stage = useRef<HTMLDivElement>(null);
   const editor = useRef<StudioEditor | null>(null);
@@ -115,8 +116,9 @@ export function StudioStage({ color, state, onReady, onChange }: Props) {
     };
     void import("./editor").then(({ StudioEditor }) => {
       const els = canvasEls.current;
-      if (cancelled || STUDIO_VIEWS.some((v) => !els[v])) return;
-      ed = new StudioEditor(els as Record<StudioView, HTMLCanvasElement>, (s) => changeRef.current(s));
+      const ghosts = ghostEls.current;
+      if (cancelled || STUDIO_VIEWS.some((v) => !els[v] || !ghosts[v])) return;
+      ed = new StudioEditor(els as Record<StudioView, HTMLCanvasElement>, (s) => changeRef.current(s), ghosts as Record<StudioView, HTMLCanvasElement>);
       editor.current = ed;
       onReady(ed);
       // A hidden side (and the whole stage in 3D) has no width: it is fitted when shown.
@@ -265,6 +267,8 @@ export function StudioStage({ color, state, onReady, onChange }: Props) {
         {STUDIO_VIEWS.map((v) => (
           <div key={v} className={cn("relative w-full", v !== state.view && "hidden")}>
             <FlatTee view={v} color={color} />
+            {/* Art that carries on onto this side from the other one (over a sleeve, round a side seam). */}
+            <canvas ref={(el) => void (ghostEls.current[v] = el)} className="pointer-events-none absolute inset-0 size-full" aria-hidden="true" />
             <div ref={(el) => void (areaEls.current[v] = el)} className="absolute inset-0">
               <canvas ref={(el) => void (canvasEls.current[v] = el)} aria-label={t("editor", { side: t(v) })} />
             </div>

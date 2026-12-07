@@ -3,6 +3,7 @@ import { removeLightBackground } from "@/lib/remove-background";
 import { toTeeScene, type DesignScene } from "@/lib/design";
 import { MIN_PRINT_DPI, type LayerKind } from "@/lib/studio";
 import { defaultFont, fontOf, fontStack, type StudioFont } from "@/lib/studio-fonts";
+import { composeSide, type DrawSide } from "./compose";
 import { loadStudioFont } from "./fonts";
 import { chestBox, measureInk, PRINT_PARTS, REFERENCE_SIZE, STUDIO_VIEWS, teeDpi, viewLayout, type Box, type PrintPart, type StudioView } from "@/lib/tee-pattern";
 
@@ -109,6 +110,8 @@ export class StudioEditor {
   constructor(
     els: Record<StudioView, HTMLCanvasElement>,
     private readonly onChange: (s: EditorState) => void,
+    /** Canvases behind each side's editor for the art carried on from the other side. */
+    private readonly ghosts?: Record<StudioView, HTMLCanvasElement>,
   ) {
     this.views = {} as Record<StudioView, ViewState>;
     for (const view of STUDIO_VIEWS) {
@@ -128,7 +131,11 @@ export class StudioEditor {
       canvas.on("selection:cleared", emit);
       canvas.on("text:changed", emit);
       // The 3D view redraws a side whenever its canvas paints (not for our own copies).
-      canvas.on("after:render", () => !this.drawing && this.renderListeners.forEach((l) => l(view)));
+      canvas.on("after:render", () => {
+        if (this.drawing) return;
+        this.renderListeners.forEach((l) => l(view));
+        this.scheduleGhosts();
+      });
     }
     // Arabic letters in any font come from Baloo Bhaijaan 2: have its Arabic letters ready.
     void loadStudioFont(defaultFont("ع")).then(() => this.remeasureText());
@@ -155,6 +162,7 @@ export class StudioEditor {
 
   dispose() {
     this.disposed = true;
+    cancelAnimationFrame(this.ghostFrame);
     for (const v of STUDIO_VIEWS) void this.views[v].canvas.dispose();
   }
 
@@ -200,28 +208,76 @@ export class StudioEditor {
     return this.locate(id)?.obj;
   }
 
-  /** Where a side has ink, measured on a small copy (no selection outlines). */
-  private measure(view: StudioView) {
-    const s = this.views[view];
-    const l = viewLayout(view);
-    if (!s.canvas.getObjects().some((o) => o.visible !== false)) {
-      s.ink = {};
-      return;
-    }
-    const out = this.copyOf(view, Math.ceil(l.width / INK_UNITS_PER_PX));
-    const data = out.getContext("2d")!.getImageData(0, 0, out.width, out.height).data;
-    s.ink = measureInk(view, data, out.width, out.height, l.width / out.width);
+  private hasLayers(view: StudioView) {
+    return this.views[view].canvas.getObjects().some((o) => o.visible !== false);
   }
 
-  /** A side drawn `width` px wide (transparent, trimmed to the tee, no selection outline). */
-  private copyOf(view: StudioView, width: number) {
+  /** A side's own layers drawn `width` px wide, nothing trimmed (art past the tee may carry on round it), no selection outline. */
+  private raw(view: StudioView, width: number) {
     const canvas = this.views[view].canvas;
+    const clip = canvas.clipPath;
     this.drawing = true;
+    canvas.clipPath = undefined;
     try {
       return canvas.toCanvasElement(width / canvas.getWidth());
     } finally {
+      canvas.clipPath = clip;
       this.drawing = false;
     }
+  }
+
+  /**
+   * A side's art as it prints, `width` px wide: its own layers plus whatever carries on from the
+   * other side (over a sleeve, round a side seam), or null when there is none.
+   */
+  private art(view: StudioView, width: number, opts: { own?: boolean } = {}): HTMLCanvasElement | null {
+    const other: StudioView = view === "front" ? "back" : "front";
+    const own = opts.own !== false && this.hasLayers(view);
+    if (!own && !this.hasLayers(other)) return null;
+    const raws: Partial<Record<StudioView, HTMLCanvasElement>> = {};
+    const draw: DrawSide = (v, ctx, m) => {
+      if (!this.hasLayers(v)) return;
+      const img = (raws[v] ??= this.raw(v, Math.ceil(viewLayout(v).width * (width / viewLayout(view).width))));
+      const k = viewLayout(v).width / img.width;
+      ctx.setTransform(m[0] * k, m[1] * k, m[2] * k, m[3] * k, m[4], m[5]);
+      ctx.drawImage(img, 0, 0);
+    };
+    const l = viewLayout(view);
+    const out = document.createElement("canvas");
+    out.width = Math.ceil(width);
+    out.height = Math.ceil((l.height * width) / l.width);
+    const k = width / l.width;
+    composeSide(out.getContext("2d")!, view, [k, 0, 0, k, 0, 0], draw, { own });
+    return out;
+  }
+
+  /** Where each side has ink (its own and what carries on from the other side), measured on a small copy. */
+  private measure() {
+    for (const view of STUDIO_VIEWS) {
+      const l = viewLayout(view);
+      const out = this.art(view, Math.ceil(l.width / INK_UNITS_PER_PX));
+      this.views[view].ink = out ? measureInk(view, out.getContext("2d")!.getImageData(0, 0, out.width, out.height).data, out.width, out.height, l.width / out.width) : {};
+    }
+  }
+
+  /** Show on each side, behind its own layers, the art that carries on onto it from the other side (it prints there). */
+  private drawGhosts() {
+    this.ghostFrame = 0;
+    if (!this.ghosts || this.disposed) return;
+    for (const view of STUDIO_VIEWS) {
+      const el = this.ghosts[view];
+      const w = Math.round(el.clientWidth * (window.devicePixelRatio || 1));
+      if (!w) continue;
+      const art = this.art(view, w, { own: false });
+      el.width = w;
+      el.height = Math.round((viewLayout(view).height * w) / viewLayout(view).width);
+      if (art) el.getContext("2d")!.drawImage(art, 0, 0);
+    }
+  }
+
+  private ghostFrame = 0;
+  private scheduleGhosts() {
+    if (this.ghosts && !this.ghostFrame && !this.disposed) this.ghostFrame = requestAnimationFrame(() => this.drawGhosts());
   }
 
   private commit(view: StudioView = this.view) {
@@ -233,7 +289,7 @@ export class StudioEditor {
     s.current = next;
     s.future = [];
     this.revision++;
-    this.measure(view);
+    this.measure();
     this.emit();
   }
 
@@ -291,7 +347,7 @@ export class StudioEditor {
     this.views[view].current = this.snapshot(view);
     this.restoring = false;
     canvas.requestRenderAll();
-    this.measure(view);
+    this.measure();
     this.emit();
   }
 
@@ -584,14 +640,15 @@ export class StudioEditor {
   }
 
   /**
-   * A side's art as a transparent canvas `width` px wide (null when it has none), for the 3D tee.
+   * A side's art as it prints (with what carries on from the other side) as a transparent canvas
+   * `width` px wide (null when it has none), for the 3D tee.
    * The selected layer gets a dashed outline so it can be seen and moved on the tee.
    */
   drawView(view: StudioView, width: number, outline = true): HTMLCanvasElement | null {
     const canvas = this.views[view].canvas;
-    if (!canvas.getObjects().some((o) => o.visible !== false)) return null;
     const active = canvas.getActiveObject();
-    const out = this.copyOf(view, width);
+    const out = this.art(view, width);
+    if (!out) return null;
     if (outline && active && view === this.view && active.visible !== false) {
       const k = width / viewLayout(view).width;
       const ctx = out.getContext("2d")!;

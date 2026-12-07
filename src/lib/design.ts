@@ -17,7 +17,6 @@ import {
   invert,
   isPrintPart,
   partLayout,
-  partView,
   placementFits,
   PRINT_PARTS,
   STUDIO_VIEWS,
@@ -87,8 +86,8 @@ export type SceneProblem = "too_big" | "bad_scene" | "too_many_layers" | "bad_as
 /**
  * Check a whole-tee scene sent by the browser before it is stored: the front and back views only,
  * known layer types only, pictures only as references to this design's uploaded assets, a print
- * placement for exactly the uploaded print parts, each on its part for the tee's size, and every
- * printed part on a view that has visible layers.
+ * placement for exactly the uploaded print parts, each on its part for the tee's size, and at
+ * least one side with visible layers.
  */
 export function checkScene(raw: unknown, assetCount: number, printParts: PrintPart[], size: string): { ok: true; scene: DesignScene } | { ok: false; problem: SceneProblem } {
   let text: string;
@@ -134,8 +133,8 @@ export function checkScene(raw: unknown, assetCount: number, printParts: PrintPa
       p && ["x", "y", "width", "height", "dpi"].every((k) => typeof p[k] === "number" && Number.isFinite(p[k]))
         ? { x: p.x as number, y: p.y as number, width: p.width as number, height: p.height as number, dpi: p.dpi as number }
         : null;
+    // A part may print from the other side's layers too (art carries on over a sleeve or round a side seam).
     if (!placement || !placementFits(part, size, placement)) return { ok: false, problem: "bad_scene" };
-    if (!visible.includes(partView(part))) return { ok: false, problem: "sides_mismatch" };
     scene.prints![part] = placement;
   }
   return { ok: true, scene };

@@ -57,6 +57,7 @@ export function invert(m: Mat): Mat {
   return [m[3] / det, -m[1] / det, -m[2] / det, m[0] / det, (m[2] * m[5] - m[3] * m[4]) / det, (m[1] * m[4] - m[0] * m[5]) / det];
 }
 const translate = (x: number, y: number): Mat => [1, 0, 0, 1, x, y];
+const scaleMat = (k: number): Mat => [k, 0, 0, k, 0, 0];
 const rotate = (rad: number): Mat => [Math.cos(rad), Math.sin(rad), -Math.sin(rad), Math.cos(rad), 0, 0];
 
 export function bounds(pts: readonly Pt[]) {
@@ -126,7 +127,11 @@ function bodyLandmarks(outline: readonly Pt[]) {
     const y = a.y + ((c.y - a.y) * (cx - a.x)) / (c.x - a.x);
     if (y < b.y + b.height * 0.4 && y > neck.y) neck = { x: cx, y };
   }
-  return { left, right, leftUnder, rightUnder, neck };
+  // The hem's corners: where the side seams end at the bottom.
+  const bottom = outline.filter((p) => p.y > b.y + b.height * 0.85);
+  const rightHem = pick(bottom, (p, m) => p.x > m.x);
+  const leftHem = pick(bottom, (p, m) => p.x < m.x);
+  return { left, right, leftUnder, rightUnder, leftHem, rightHem, neck };
 }
 
 /** The outline with the run between two of its points (the way that doesn't pass `keep`) cut to a straight line. */
@@ -162,7 +167,15 @@ export type PartLayout = {
   local: Pt[];
 };
 
-export type ViewLayout = { view: StudioView; width: number; height: number; parts: PartLayout[]; neck: Pt[] };
+export type ViewLayout = {
+  view: StudioView;
+  width: number;
+  height: number;
+  parts: PartLayout[];
+  neck: Pt[];
+  /** The body's side seams on this view, underarm to hem, as you look at it (left and right). */
+  seams: { left: [Pt, Pt]; right: [Pt, Pt] };
+};
 
 function buildView(view: StudioView): ViewLayout {
   const body = flatPiece(view);
@@ -223,7 +236,9 @@ function buildView(view: StudioView): ViewLayout {
   }));
   // Neckline for the drawing: the body's edge between the shoulder points, over the top.
   const neck = neckline(body.outline, marks).map((q) => apply(shift, q));
-  return { view, width: all.width + MARGIN * 2, height: all.height + MARGIN * 2, parts: shifted, neck };
+  const at = (p: Pt) => apply(shift, p);
+  const seams = { left: [at(marks.leftUnder), at(marks.leftHem)] as [Pt, Pt], right: [at(marks.rightUnder), at(marks.rightHem)] as [Pt, Pt] };
+  return { view, width: all.width + MARGIN * 2, height: all.height + MARGIN * 2, parts: shifted, neck, seams };
 }
 
 /** The run of the body outline from one shoulder point to the other across the neck. */
@@ -265,6 +280,47 @@ export function fromTexture(uv: Pt): { view: StudioView; part: PrintPart; point:
   }
   return null;
 }
+
+// ——— Round the tee: from one side to the other ———
+
+/** The map (turn, scale, move; never a mirror) that lays the segment p1→p2 on q1→q2. */
+export function segmentMap(p1: Pt, p2: Pt, q1: Pt, q2: Pt): Mat {
+  const a = Math.atan2(q2.y - q1.y, q2.x - q1.x) - Math.atan2(p2.y - p1.y, p2.x - p1.x);
+  const k = Math.hypot(q2.x - q1.x, q2.y - q1.y) / Math.hypot(p2.x - p1.x, p2.y - p1.y);
+  return compose(translate(q1.x, q1.y), compose(compose(scaleMat(k), rotate(a)), translate(-p1.x, -p1.y)));
+}
+
+/**
+ * Art that runs off one side of the flat tee and onto the other side of the real tee: `mat` takes
+ * a point of the `from` view to where it lands on the `part` of the other view.
+ *
+ * Over the top of a sleeve the front and back halves are one piece of fabric, so art carries on
+ * exactly. Round the sides the front and back are sewn together: art past a side seam of the front
+ * carries on from the matching side seam of the back (the wearer's left on your right from the
+ * front, on your left from the back), lined up from the underarm to the hem.
+ */
+export type Wrap = { from: StudioView; to: StudioView; part: PrintPart; mat: Mat };
+
+function buildWraps(): Wrap[] {
+  const out: Wrap[] = [];
+  const T = (part: PrintPart) => partLayout(part).toTexture;
+  for (const [front, back] of [["leftSleeve", "leftSleeveBack"], ["rightSleeve", "rightSleeveBack"]] as const) {
+    out.push({ from: "front", to: "back", part: back, mat: compose(invert(T(back)), T(front)) });
+    out.push({ from: "back", to: "front", part: front, mat: compose(invert(T(front)), T(back)) });
+  }
+  const f = LAYOUTS.front.seams;
+  const b = LAYOUTS.back.seams;
+  // The wearer's left side: your right on the front, your left on the back (and the other way round).
+  for (const [fs, bs] of [[f.right, b.left], [f.left, b.right]] as const) {
+    out.push({ from: "front", to: "back", part: "back", mat: segmentMap(fs[0], fs[1], bs[0], bs[1]) });
+    out.push({ from: "back", to: "front", part: "front", mat: segmentMap(bs[0], bs[1], fs[0], fs[1]) });
+  }
+  return out;
+}
+
+let WRAPS: Wrap[] | null = null;
+/** Art from the other side that carries on onto this view. */
+export const wrapsInto = (view: StudioView) => (WRAPS ??= buildWraps()).filter((w) => w.to === view);
 
 // ——— Sizes ———
 
@@ -323,7 +379,6 @@ export function placementFits(part: PrintPart, size: string, p: Placement) {
   );
 }
 
-const scaleMat = (k: number): Mat => [k, 0, 0, k, 0, 0];
 
 /** Where the art for a part's print file comes from: view design units → print file pixels. */
 export function printTransform(part: PrintPart, p: Placement, size: string): Mat {

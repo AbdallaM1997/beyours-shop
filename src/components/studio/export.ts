@@ -9,6 +9,7 @@ import {
   printTransform,
   STUDIO_VIEWS,
   viewLayout,
+  wrapsInto,
   type Mat,
   type Placement,
   type PrintPart,
@@ -16,6 +17,7 @@ import {
   type StudioView,
 } from "@/lib/tee-pattern";
 import { resolveColor } from "./color";
+import { composeSide, hasInk, type DrawSide } from "./compose";
 
 export type ExportedDesign = {
   prints: Partial<Record<PrintPart, Blob>>;
@@ -108,13 +110,16 @@ export async function exportDesign(scenes: Record<StudioView, string>, teeColor:
   const assetIndex = new Map<HTMLImageElement | HTMLCanvasElement, number>();
   const scene: DesignScene = { layout: "tee", sides: {}, prints: placements };
   let preview: { view: StudioView; art: HTMLCanvasElement } | null = null;
+  // Each side's layers, ready to draw (both sides at once: art can carry on from one to the other).
+  const canvases: Partial<Record<StudioView, StaticCanvas>> = {};
 
-  for (const view of STUDIO_VIEWS) {
-    const parsed = JSON.parse(scenes[view]) as SideScene;
-    if (parsed.objects.length === 0) continue;
-    const l = viewLayout(view);
-    const canvas = new StaticCanvas(undefined, { width: l.width, height: l.height, enableRetinaScaling: false, renderOnAddRemove: false });
-    try {
+  try {
+    for (const view of STUDIO_VIEWS) {
+      const parsed = JSON.parse(scenes[view]) as SideScene;
+      if (parsed.objects.length === 0) continue;
+      const l = viewLayout(view);
+      const canvas = new StaticCanvas(undefined, { width: l.width, height: l.height, enableRetinaScaling: false, renderOnAddRemove: false });
+      canvases[view] = canvas;
       await canvas.loadFromJSON(scenes[view]);
       // As in the editor: text drawn without the per-object cache, so no letter is trimmed.
       for (const o of canvas.getObjects()) if (o instanceof IText) o.objectCaching = false;
@@ -137,12 +142,41 @@ export async function exportDesign(scenes: Record<StudioView, string>, teeColor:
         objects[i].src = `asset:${n}`;
       }
       scene.sides[view] = { version: parsed.version, objects };
-      if (!live.some((o) => o.visible !== false)) continue;
+    }
+
+    const visible = (v: StudioView) => !!canvases[v]?.getObjects().some((o) => o.visible !== false);
+    const draw: DrawSide = (v, ctx, m) => {
+      const c = canvases[v];
+      if (!c || !visible(v)) return;
+      const el = render(c, ctx.canvas.width, ctx.canvas.height, m);
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.drawImage(el, 0, 0);
+    };
+    const blank = (w: number, h: number) => {
+      const c = document.createElement("canvas");
+      c.width = w;
+      c.height = h;
+      return c;
+    };
+
+    for (const view of STUDIO_VIEWS) {
+      const l = viewLayout(view);
+      const small = 1 / INK_UNITS_PER_PX;
+      const sw = Math.ceil(l.width * small);
+      const sh = Math.ceil(l.height * small);
+      // Art from the other side that carries on onto this one (over a sleeve, round a side seam), if any.
+      const wraps = wrapsInto(view).filter((w) => {
+        if (!visible(w.from)) return false;
+        const c = blank(sw, sh);
+        composeSide(c.getContext("2d")!, view, [small, 0, 0, small, 0, 0], draw, { own: false, wraps: [w] });
+        return hasInk(c);
+      });
+      if (!visible(view) && wraps.length === 0) continue;
 
       // Where the ink is, part by part.
-      const small = 1 / INK_UNITS_PER_PX;
-      const inkEl = render(canvas, Math.ceil(l.width * small), Math.ceil(l.height * small), [small, 0, 0, small, 0, 0]);
-      const ink = measureInk(view, inkEl.getContext("2d")!.getImageData(0, 0, inkEl.width, inkEl.height).data, inkEl.width, inkEl.height, l.width / inkEl.width);
+      const inkEl = blank(sw, sh);
+      composeSide(inkEl.getContext("2d")!, view, [small, 0, 0, small, 0, 0], draw, { own: visible(view), wraps });
+      const ink = measureInk(view, inkEl.getContext("2d")!.getImageData(0, 0, sw, sh).data, sw, sh, l.width / sw);
 
       for (const part of l.parts.map((p) => p.part)) {
         const box = ink[part];
@@ -150,7 +184,13 @@ export async function exportDesign(scenes: Record<StudioView, string>, teeColor:
         const placement = placementFor(box, size);
         const px = placementPx(placement);
         const m = printTransform(part, placement, size);
-        const el = render(canvas, px.width, px.height, m);
+        // Usually just this side's layers, drawn straight into the print; with art carried on from the other side, both.
+        let el: HTMLCanvasElement;
+        if (wraps.length === 0) el = render(canvases[view]!, px.width, px.height, m);
+        else {
+          el = blank(px.width, px.height);
+          composeSide(el.getContext("2d")!, view, m, draw, { own: visible(view), wraps });
+        }
         // Only what is on the fabric piece prints.
         const ctx = el.getContext("2d")!;
         ctx.save();
@@ -168,16 +208,13 @@ export async function exportDesign(scenes: Record<StudioView, string>, teeColor:
       // The front shows on the preview when it has art (it is drawn first), else the back.
       if (!preview) {
         const k = PREVIEW_WIDTH / l.width;
-        const art = document.createElement("canvas");
-        const el = render(canvas, PREVIEW_WIDTH, Math.round(l.height * k), [k, 0, 0, k, 0, 0]);
-        art.width = el.width;
-        art.height = el.height;
-        art.getContext("2d")!.drawImage(el, 0, 0);
+        const art = blank(PREVIEW_WIDTH, Math.round(l.height * k));
+        composeSide(art.getContext("2d")!, view, [k, 0, 0, k, 0, 0], draw, { own: visible(view), wraps });
         preview = { view, art };
       }
-    } finally {
-      void canvas.dispose();
     }
+  } finally {
+    for (const c of Object.values(canvases)) void c.dispose();
   }
 
   if (Object.keys(prints).length === 0 || !preview) throw new Error("Nothing to print");

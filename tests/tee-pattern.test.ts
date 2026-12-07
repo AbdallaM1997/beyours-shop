@@ -24,6 +24,7 @@ import {
   printTransform,
   teeDpi,
   viewLayout,
+  wrapsInto,
 } from "@/lib/tee-pattern";
 import { TEE_PATTERN } from "@/lib/tee-pattern-data";
 
@@ -165,5 +166,52 @@ describe("print files", () => {
     const prices = { printPrice: 20000, secondSidePrice: 8000, sleevePrice: 5000 };
     expect(customPrintPrice(areasOf(["front", "leftSleeve", "leftSleeveBack"]), prices)).toBe(25000);
     expect(customPrintPrice(areasOf(["front", "back"]), prices)).toBe(28000);
+  });
+});
+
+describe("round the tee", () => {
+  const wrap = (from: "front" | "back", part: string) => wrapsInto(from === "front" ? "back" : "front").find((w) => w.from === from && w.part === part)!;
+
+  it("carries art over the top of a sleeve onto its other half, exactly (same fabric)", () => {
+    for (const [front, back] of [["leftSleeve", "leftSleeveBack"], ["rightSleeve", "rightSleeveBack"]] as const) {
+      const l = partLayout(front);
+      const toView = invert(l.toLocal);
+      // Just past the fold, a little down from the shoulder (the half lies on one side of x = 0 in its own frame).
+      const inside = l.local.reduce((s, p) => s + p.x, 0) < 0 ? -1 : 1;
+      const beyond = apply(toView, { x: -inside * 6, y: 40 });
+      expect(partAt("front", beyond)).toBeNull();
+      const w = wrap("front", back);
+      const landed = apply(w.mat, beyond);
+      expect(pointInPolygon(landed, partLayout(back).piece)).toBe(true);
+      // Same spot on the fabric either way.
+      const uv1 = apply(l.toTexture, beyond);
+      const uv2 = apply(partLayout(back).toTexture, landed);
+      expect(uv2.x).toBeCloseTo(uv1.x, 9);
+      expect(uv2.y).toBeCloseTo(uv1.y, 9);
+      // And back again.
+      const home = apply(wrap("back", front).mat, landed);
+      expect(home.x).toBeCloseTo(beyond.x, 6);
+    }
+  });
+
+  it("carries art round a side seam onto the back, from the matching seam", () => {
+    const f = viewLayout("front");
+    const [under, hem] = f.seams.right;
+    // Just outside the wearer's left side seam, half way down.
+    const beyond = { x: (under.x + hem.x) / 2 + 8, y: (under.y + hem.y) / 2 };
+    expect(partAt("front", beyond)).toBeNull();
+    const landed = apply(wrap("front", "back").mat, beyond);
+    expect(pointInPolygon(landed, partLayout("back").piece)).toBe(true);
+    // On the back that's the wearer's left: your left as you look at the back.
+    expect(landed.x).toBeLessThan(viewLayout("back").width / 2);
+    // A point on the front's chest never lands on the back.
+    const chest = chestBox("front");
+    const fromChest = apply(wrap("front", "back").mat, { x: chest.x + chest.width / 2, y: chest.y });
+    expect(pointInPolygon(fromChest, partLayout("back").piece)).toBe(false);
+  });
+
+  it("has a wrap for each sleeve half and each side seam, both ways", () => {
+    expect(wrapsInto("back").map((w) => w.part).sort()).toEqual(["back", "back", "leftSleeveBack", "rightSleeveBack"]);
+    expect(wrapsInto("front").map((w) => w.part).sort()).toEqual(["front", "front", "leftSleeve", "rightSleeve"]);
   });
 });

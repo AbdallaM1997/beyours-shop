@@ -109,8 +109,8 @@ describe("checkScene", () => {
     });
     expect(checkScene(tee({ front: { objects: [text(false)] } }), 0, [], SIZE)).toMatchObject({ problem: "empty" });
     expect(checkScene(tee({ front: { objects: [text()] } }), 0, ["front", "back"], SIZE)).toMatchObject({ problem: "sides_mismatch" });
-    // A back print needs layers on the back.
-    expect(checkScene(tee({ front: { objects: [text()] } }, { back: chest }), 0, ["back"], SIZE)).toMatchObject({ problem: "sides_mismatch" });
+    // A back print can come from front layers that carry on round a side seam.
+    expect(checkScene(tee({ front: { objects: [text()] } }, { back: chest }), 0, ["back"], SIZE)).toMatchObject({ ok: true });
     expect(checkScene(tee({ front: { objects: [text()] }, back: { objects: [text()] } }, { front: chest, back: chest }), 0, ["back", "front"], SIZE)).toMatchObject({ ok: true });
   });
 
