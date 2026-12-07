@@ -8,6 +8,7 @@ import { formatNumber } from "@/lib/price";
 import { chestBox, STUDIO_VIEWS, viewLayout, type Pt, type StudioView } from "@/lib/tee-pattern";
 import { reducedMotion } from "@/components/motion/effects";
 import type { EditorState, StudioEditor } from "./editor";
+import { ModelCredit } from "./ModelCredit";
 import type { Lighting } from "./TeeScene";
 
 function Loading3D() {
@@ -68,12 +69,15 @@ function hintStyle(view: StudioView) {
   return { left: pct(b.x, l.width), top: pct(b.y, l.height), width: pct(b.width, l.width), height: pct(b.height * 0.6, l.height) };
 }
 
+/** Wide enough to show the 3D tee beside the flat editor; narrower screens get a corner card. */
+const WIDE = "(min-width: 1280px)";
+
 /**
  * The tee laid flat with the editor over all of it, the Front / Back switch and the toolbar above
- * it (Figma frame 03, centre). There are no print-area boxes: layers go anywhere on the tee,
- * sleeves included, and anything off the tee is trimmed. Each side has its own canvas; only the one
- * being edited shows. The 3D view (frame 03b) replaces the flat drawing and can edit both sides;
- * the canvases stay mounted, hidden, so nothing is lost.
+ * it (Figma frame 03, centre), with the live 3D tee (frame 03b) always next to it: beside it on wide
+ * screens, as a corner card on phones, and big over the page when opened. There are no print-area
+ * boxes: layers go anywhere on the tee, sleeves included, and anything off the tee is trimmed. Each
+ * side has its own canvas; only the one being edited shows.
  */
 export function StudioStage({ color, state, onReady, onChange }: Props) {
   const t = useTranslations("studio.canvas");
@@ -85,8 +89,12 @@ export function StudioStage({ color, state, onReady, onChange }: Props) {
   const editor = useRef<StudioEditor | null>(null);
   const changeRef = useRef(onChange);
   changeRef.current = onChange;
-  const [view, setView] = useState<"2d" | "3d">("2d");
   const [lighting, setLighting] = useState<Lighting>("studio");
+  const [wide, setWide] = useState(false);
+  const [big, setBig] = useState(false);
+  // three.js is big: the 3D tee loads once the editor is ready and the browser has a moment.
+  const [show3d, setShow3d] = useState(false);
+  const closeBig = useRef<HTMLButtonElement>(null);
   const getEditor = useCallback(() => editor.current, []);
 
   // Fabric is big, so the editor code downloads after the page shows: the panels, toolbar and tee
@@ -132,14 +140,14 @@ export function StudioStage({ color, state, onReady, onChange }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // A little flip when the other side opens in 2D.
+  // A little flip when the other side opens.
   const firstSide = useRef(true);
   useEffect(() => {
     if (firstSide.current) {
       firstSide.current = false;
       return;
     }
-    if (view !== "2d" || reducedMotion()) return;
+    if (reducedMotion()) return;
     stage.current?.animate(
       [
         { transform: "perspective(900px) rotateY(-70deg) scale(0.9)", opacity: 0.3 },
@@ -148,25 +156,45 @@ export function StudioStage({ color, state, onReady, onChange }: Props) {
       ],
       { duration: 480, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
     );
-  }, [state.view, view]);
+  }, [state.view]);
+
+  useEffect(() => {
+    const mq = window.matchMedia(WIDE);
+    const update = () => setWide(mq.matches);
+    update();
+    mq.addEventListener("change", update);
+    return () => mq.removeEventListener("change", update);
+  }, []);
+
+  useEffect(() => {
+    if (!ready) return;
+    const idle = window.requestIdleCallback ?? ((cb: () => void) => window.setTimeout(cb, 300));
+    const cancel = window.cancelIdleCallback ?? window.clearTimeout;
+    const id = idle(() => setShow3d(true));
+    return () => cancel(id);
+  }, [ready]);
+
+  // The big 3D view: Escape closes it, the page behind doesn't scroll.
+  useEffect(() => {
+    if (!big) return;
+    closeBig.current?.focus();
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setBig(false);
+    window.addEventListener("keydown", onKey);
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.body.style.overflow = overflow;
+    };
+  }, [big]);
+
+  const tee3d = (mode: "side" | "corner" | "full") => (
+    <Tee3D color={color} getEditor={getEditor} state={state} lighting={lighting} mode={mode} onExpand={() => setBig(true)} />
+  );
 
   return (
     <div className="flex flex-col items-center gap-4" aria-busy={!ready}>
       <div role="toolbar" aria-label={t("toolbar")} className="flex flex-wrap items-center justify-center gap-1 rounded-3xl border-2 border-ink bg-paper p-1">
-        <div role="group" aria-label={t("views")} className="flex gap-0.5 rounded-full bg-mist p-0.5">
-          {(["2d", "3d"] as const).map((v) => (
-            <button
-              key={v}
-              type="button"
-              aria-pressed={view === v}
-              onClick={() => setView(v)}
-              className={cn(toolButton, view === v ? (v === "3d" ? "bg-brand-lime text-ink" : "bg-ink text-paper") : "text-ink")}
-            >
-              {t(v === "2d" ? "view2d" : "view3d")}
-            </button>
-          ))}
-        </div>
-        <span className="mx-1 h-5 w-px bg-line" aria-hidden="true" />
         <button type="button" className={toolButton} disabled={!state.canUndo} onClick={() => editor.current?.undo()}>
           <span aria-hidden="true">↶ </span>
           {t("undo")}
@@ -175,17 +203,15 @@ export function StudioStage({ color, state, onReady, onChange }: Props) {
           <span aria-hidden="true">↷ </span>
           {t("redo")}
         </button>
-        {view === "3d" && (
-          <button
-            type="button"
-            className={cn(toolButton, lighting === "sun" && "bg-brand-yellow")}
-            aria-pressed={lighting === "sun"}
-            onClick={() => setLighting((l) => (l === "studio" ? "sun" : "studio"))}
-          >
-            <span aria-hidden="true">☀ </span>
-            {t("lighting")}
-          </button>
-        )}
+        <button
+          type="button"
+          className={cn(toolButton, lighting === "sun" && "bg-brand-yellow")}
+          aria-pressed={lighting === "sun"}
+          onClick={() => setLighting((l) => (l === "studio" ? "sun" : "studio"))}
+        >
+          <span aria-hidden="true">☀ </span>
+          {t("lighting")}
+        </button>
       </div>
 
       <div role="group" aria-label={t("sides")} className="flex flex-wrap justify-center gap-1.5">
@@ -211,10 +237,9 @@ export function StudioStage({ color, state, onReady, onChange }: Props) {
         ))}
       </div>
 
-      {view === "3d" && <Tee3D color={color} getEditor={getEditor} state={state} lighting={lighting} />}
-
+      <div className="grid w-full items-start justify-items-center gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
       {/* The tee is a picture: never mirrored in Arabic. */}
-      <div ref={stage} dir="ltr" className={cn("relative w-full max-w-[520px]", view === "3d" && "hidden")}>
+      <div ref={stage} dir="ltr" className="relative w-full max-w-[520px]">
         {STUDIO_VIEWS.map((v) => (
           <div key={v} className={cn("relative w-full", v !== state.view && "hidden")}>
             <FlatTee view={v} color={color} />
@@ -236,7 +261,30 @@ export function StudioStage({ color, state, onReady, onChange }: Props) {
         <span className="sr-only" aria-live="polite">
           {t("editing", { side: t(state.view) })}
         </span>
+        {/* Phones and small screens: the live 3D tee in the bottom corner, beside the hem. */}
+        {show3d && !wide && !big && <div className="absolute bottom-0 right-0 w-[30%] max-w-36">{tee3d("corner")}</div>}
       </div>
+
+      {/* Wide screens: the live 3D tee beside the flat editor (space kept so nothing jumps). */}
+      <div className="hidden w-full xl:block">{show3d && wide && !big ? tee3d("side") : <div className="aspect-[400/420] w-full rounded-3xl border-2 border-line bg-paper" />}</div>
+      </div>
+
+      {big && (
+        <div role="dialog" aria-modal="true" aria-label={t("three.label")} className="fixed inset-0 z-50 overflow-y-auto bg-mist/95 px-4 py-6 backdrop-blur-sm">
+          <div className="mx-auto flex max-w-[560px] flex-col items-center gap-3">
+            <button
+              ref={closeBig}
+              type="button"
+              onClick={() => setBig(false)}
+              className="self-end rounded-full border-2 border-ink bg-paper px-4 py-1.5 text-sm font-extrabold shadow-[2px_2px_0_#000] active:scale-95"
+            >
+              ✕ {t("three.close")}
+            </button>
+            {tee3d("full")}
+            <ModelCredit />
+          </div>
+        </div>
+      )}
 
       <p dir="auto" className="-mt-2 text-center text-xs font-bold text-muted">
         <span aria-hidden="true">✨ </span>
@@ -245,8 +293,10 @@ export function StudioStage({ color, state, onReady, onChange }: Props) {
 
       <p className="rounded-full border-2 border-line bg-paper px-4 py-1.5 text-center text-xs font-bold">
         <span aria-hidden="true">🛡️ </span>
-        {view === "3d" ? t("three.checked") : t("checked")}
+        {t("checked")}
       </p>
+
+      <ModelCredit />
     </div>
   );
 }

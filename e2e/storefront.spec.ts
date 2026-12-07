@@ -169,6 +169,13 @@ test.describe("Studio and fonts load fast", () => {
     await page.getByRole("button", { name: "+ Text" }).click();
     await expect(sides.getByRole("button", { name: /Back/ })).toContainText("1");
     await expect(page.getByRole("heading", { name: /Layers · Back/ })).toBeVisible();
+
+    // The selected text's font can be changed.
+    const fonts = page.getByRole("group", { name: "Font" });
+    await expect(fonts.getByRole("button", { name: "Fredoka" })).toHaveAttribute("aria-pressed", "true");
+    await fonts.getByRole("button", { name: "Bungee" }).click();
+    await expect(fonts.getByRole("button", { name: "Bungee" })).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByRole("button", { name: /Undo/ })).toBeEnabled();
   });
 
   test("Arabic pages preload the bold Arabic heading font, English pages don't", async ({ page }) => {

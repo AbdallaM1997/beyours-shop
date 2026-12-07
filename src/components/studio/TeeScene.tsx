@@ -27,6 +27,8 @@ type Props = {
   /** The spot to look at when zoomed in (tee coordinates). */
   focus: Vec3;
   lighting: Lighting;
+  /** Stop drawing (off screen). */
+  paused?: boolean;
   onApi: (api: TeeApi | null) => void;
 };
 
@@ -190,9 +192,9 @@ function Ring({ color }: { color: string }) {
 useGLTF.preload(TEE_MODEL.url);
 
 /** The WebGL canvas: the tee with its prints, lights and floor. Loaded only when the 3D view opens. */
-export function TeeScene({ color, ringColor, texture, angle, zoom, focus, lighting, onApi }: Props) {
+export function TeeScene({ color, ringColor, texture, angle, zoom, focus, lighting, paused, onApi }: Props) {
   return (
-    <Canvas shadows camera={{ position: [0, CAMERA_Y, CAMERA_Z], fov: 30 }} dpr={[1, 2]} gl={{ antialias: true, alpha: true }}>
+    <Canvas frameloop={paused ? "never" : "always"} shadows camera={{ position: [0, CAMERA_Y, CAMERA_Z], fov: 30 }} dpr={[1, 2]} gl={{ antialias: true, alpha: true }}>
       <CameraRig zoom={zoom} focus={focus} angle={angle} />
       <Lights lighting={lighting} />
       <Suspense fallback={null}>

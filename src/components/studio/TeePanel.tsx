@@ -1,11 +1,13 @@
 "use client";
 
 import { useLocale, useTranslations } from "next-intl";
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { cn } from "@/lib/cn";
 import { AGE_SIZES, colorToken, sizeLabel, TEE_COLORS, type TeeColor } from "@/lib/products";
 import { STICKERS, TEXT_COLORS } from "@/lib/studio";
+import { fontStack, STUDIO_FONTS } from "@/lib/studio-fonts";
 import type { EditorState, Layer } from "./editor";
+import { loadAllStudioFonts } from "./fonts";
 
 type Props = {
   color: TeeColor;
@@ -22,6 +24,7 @@ type Props = {
   onPhoto: (file: File) => void;
   onText: (text: string, done: boolean) => void;
   onTextColor: (color: string) => void;
+  onTextFont: (fontId: string) => void;
   onRemoveBackground: (id: string) => void;
   /** Removing a photo's background: busy, and why it didn't work. */
   cutting: boolean;
@@ -154,6 +157,7 @@ export function TeePanel(p: Props) {
             onBlur={(e) => p.onText(e.target.value, true)}
             className="rounded-full border-2 border-ink bg-paper px-4 py-2"
           />
+          <FontPicker current={selected.font} onPick={p.onTextFont} />
           <div role="group" aria-label={t("textColor")} className="flex gap-2">
             {TEXT_COLORS.map((c) => (
               <button
@@ -195,6 +199,43 @@ export function TeePanel(p: Props) {
           )}
         </section>
       )}
+    </div>
+  );
+}
+
+/** Fonts for the selected text, each written in itself. Arabic-ready fonts carry a little "ع". */
+function FontPicker({ current, onPick }: { current?: string; onPick: (fontId: string) => void }) {
+  const t = useTranslations("studio.tee");
+  // The fonts load when the picker opens, so each button can show itself.
+  useEffect(() => void loadAllStudioFonts(), []);
+  return (
+    <div role="group" aria-label={t("font")} className="flex flex-col gap-1.5">
+      <span className="text-sm font-bold">{t("font")}</span>
+      <div className="flex flex-wrap gap-1.5">
+        {STUDIO_FONTS.map((f) => (
+          <button
+            key={f.id}
+            type="button"
+            aria-pressed={current === f.id}
+            aria-label={f.arabic ? `${f.family} · ${t("fontArabic")}` : f.family}
+            onClick={() => onPick(f.id)}
+            className={cn(
+              "flex items-center gap-1 rounded-full border-2 px-3 py-1 text-base leading-tight transition-transform duration-200 ease-bouncy hover:-translate-y-0.5 active:scale-90",
+              current === f.id ? "border-ink bg-ink text-paper" : "border-line bg-paper",
+            )}
+          >
+            {/* The name in its own font: a picture of the font, never mirrored. */}
+            <span dir="ltr" style={{ fontFamily: fontStack(f), fontWeight: f.weight }}>
+              {f.family}
+            </span>
+            {f.arabic && (
+              <span aria-hidden="true" className={cn("rounded-full px-1 text-xs font-bold", current === f.id ? "bg-paper text-ink" : "bg-brand-lime")} style={{ fontFamily: fontStack(f) }}>
+                ع
+              </span>
+            )}
+          </button>
+        ))}
+      </div>
     </div>
   );
 }

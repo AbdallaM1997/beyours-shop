@@ -143,9 +143,6 @@
       "checked": "Every design is checked by our team before printing",
       "empty": "Add text, a sticker or a photo, or let the AI draw something.",
       "editor": "Design editor: {side}",
-      "views": "Preview",
-      "view2d": "2D",
-      "view3d": "3D",
       "lighting": "Lighting",
       "three": {
         "sticker": "3D preview · drag to spin",
@@ -159,7 +156,6 @@
         "loading": "Loading 3D…",
         "unavailable": "3D isn't available on this device. The 2D view shows exactly what we print.",
         "credit": "3D tee: <model>“{title}”</model> by <who>{author}</who>, <license>CC BY 4.0</license>",
-        "checked": "3D is a preview — every design is checked by our team before printing",
         "front": "Front",
         "threeQuarterLeft": "¾ Left",
         "side": "Side",
@@ -171,7 +167,10 @@
         "turnLeft": "Turn left",
         "turnRight": "Turn right",
         "removeLayer": "Remove it",
-        "done": "Done"
+        "done": "Done",
+        "open": "Open the 3D tee big",
+        "close": "Close",
+        "sides": "Turn the 3D tee to"
       },
       "leftSleeve": "Left sleeve",
       "rightSleeve": "Right sleeve",
@@ -214,7 +213,9 @@
       "layerText": "Text “{text}”",
       "layerSticker": "Sticker · {name}",
       "layerPhoto": "Photo",
-      "lowRes": "May print blurry this big"
+      "lowRes": "May print blurry this big",
+      "font": "Font",
+      "fontArabic": "writes Arabic too"
     },
     "save": {
       "title": "Save your design",

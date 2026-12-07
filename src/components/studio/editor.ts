@@ -1,7 +1,9 @@
-import { Canvas, FabricImage, FabricObject, Group, IText, Point, Polygon, util } from "fabric";
+import { cache, Canvas, FabricImage, FabricObject, Group, IText, Point, Polygon, util } from "fabric";
 import { removeLightBackground } from "@/lib/remove-background";
 import { toTeeScene, type DesignScene } from "@/lib/design";
 import { MIN_PRINT_DPI, type LayerKind } from "@/lib/studio";
+import { defaultFont, fontOf, fontStack, type StudioFont } from "@/lib/studio-fonts";
+import { loadStudioFont } from "./fonts";
 import { chestBox, measureInk, PRINT_PARTS, REFERENCE_SIZE, STUDIO_VIEWS, teeDpi, viewLayout, type Box, type PrintPart, type StudioView } from "@/lib/tee-pattern";
 
 // Our own fields on every object, kept when the scene is saved and restored (undo, sides).
@@ -14,6 +16,8 @@ export type Layer = {
   kind: LayerKind;
   name: string;
   text?: string;
+  /** A text layer's font (Studio font id), if it is one of the Studio's. */
+  font?: string;
   visible: boolean;
   lowRes: boolean;
   /** A photo whose background was removed. */
@@ -40,6 +44,13 @@ const HISTORY_LIMIT = 30;
 const CONTROL_STYLE = { cornerColor: "#FFFFFF", cornerStrokeColor: "#000000", borderColor: "#98F800", transparentCorners: false, cornerSize: 14 } as const;
 
 type ViewState = { canvas: Canvas; current: string; past: string[]; future: string[]; ink: Partial<Record<PrintPart, Box>> };
+
+/**
+ * Text is drawn straight onto the canvas, not through Fabric's per-object picture cache: the cache
+ * is cut to the letters' measured box, which trims letters that hang past it (the tail of an "f",
+ * joined Arabic letters next to English).
+ */
+const TEXT_CACHING = false;
 
 /** Ink is measured on a small copy of each side: one pixel per this many design units. */
 const INK_UNITS_PER_PX = 4;
@@ -118,6 +129,27 @@ export class StudioEditor {
       canvas.on("text:changed", emit);
       // The 3D view redraws a side whenever its canvas paints (not for our own copies).
       canvas.on("after:render", () => !this.drawing && this.renderListeners.forEach((l) => l(view)));
+    }
+    // Arabic letters in any font come from Baloo Bhaijaan 2: have its Arabic letters ready.
+    void loadStudioFont(defaultFont("ع")).then(() => this.remeasureText());
+  }
+
+  /**
+   * Fabric measures each letter once per font and keeps the sizes. Letters measured before their
+   * font file arrived (Arabic, usually) come out the wrong width, and the end of the text gets cut
+   * off on screen and in print: forget the sizes and measure every text again.
+   */
+  private remeasureText() {
+    if (this.disposed) return;
+    cache.clearFontCache();
+    for (const v of STUDIO_VIEWS) {
+      for (const o of this.views[v].canvas.getObjects()) {
+        if (!(o instanceof IText)) continue;
+        o.initDimensions();
+        o.setCoords();
+        o.dirty = true;
+      }
+      this.views[v].canvas.requestRenderAll();
     }
   }
 
@@ -214,6 +246,7 @@ export class StudioEditor {
         kind: o.layerKind ?? "photo",
         name: o.layerName ?? "",
         text: o instanceof IText ? o.text : undefined,
+        font: o instanceof IText ? fontOf(o.fontFamily)?.id : undefined,
         visible: o.visible !== false,
         lowRes: o instanceof FabricImage ? teeDpi(Math.max(o.scaleX ?? 1, o.scaleY ?? 1), this.size) < MIN_PRINT_DPI : false,
         cutOut: o.cutOut === true,
@@ -249,7 +282,10 @@ export class StudioEditor {
     // loadFromJSON replaces the canvas's clip with the saved one (none): put the tee back.
     canvas.clipPath = teeClip(view);
     canvas.discardActiveObject();
-    for (const o of canvas.getObjects()) o.set(CONTROL_STYLE);
+    for (const o of canvas.getObjects()) {
+      o.set(CONTROL_STYLE);
+      if (o instanceof IText) o.objectCaching = TEXT_CACHING;
+    }
     // Keep the canvas's own wording of the scene: a saved scene reads differently from a fresh
     // snapshot (property order, defaults), and the next commit would count that as a change.
     this.views[view].current = this.snapshot(view);
@@ -304,23 +340,23 @@ export class StudioEditor {
   }
 
   async addText(text: string, color: string, name: string) {
-    const arabic = /[؀-ۿ]/.test(text);
-    const fontFamily = arabic ? "Baloo Bhaijaan 2" : "Fredoka";
-    await document.fonts.load(`700 64px "${fontFamily}"`).catch(() => undefined);
+    const font = defaultFont(text);
+    await loadStudioFont(font);
     const box = chestBox(this.view);
     const obj = new IText(text, {
       left: box.x + box.width / 2,
       top: box.y + box.height * 0.78,
       originX: "center",
       originY: "center",
-      fontFamily,
-      fontWeight: 700,
+      fontFamily: fontStack(font),
+      fontWeight: font.weight,
       fontSize: 56,
       fill: color,
       stroke: "#000000",
       strokeWidth: 3,
       paintFirst: "stroke",
       textAlign: "center",
+      objectCaching: TEXT_CACHING,
     });
     // Long words: shrink to fit the chest.
     if (obj.width > box.width) obj.scaleToWidth(box.width);
@@ -432,6 +468,24 @@ export class StudioEditor {
     else this.emit();
   }
 
+  /** Change the selected text's font (loaded first), as one undo step. */
+  async setTextFont(font: StudioFont) {
+    const obj = this.canvas.getActiveObject();
+    if (!(obj instanceof IText)) return;
+    await loadStudioFont(font);
+    // Fabric measures letters once per font: forget any measurements taken before the font arrived.
+    cache.clearFontCache();
+    const centre = obj.getCenterPoint();
+    obj.set({ fontFamily: fontStack(font), fontWeight: font.weight });
+    obj.initDimensions();
+    obj.setPositionByOrigin(centre, "center", "center");
+    obj.setCoords();
+    this.canvas.requestRenderAll();
+    this.commit();
+    // A font that has only just arrived can measure a little short the first time: measure again once it has settled.
+    void document.fonts.ready.then(() => setTimeout(() => this.remeasureText(), 60));
+  }
+
   setTextColor(color: string) {
     const obj = this.canvas.getActiveObject();
     if (!(obj instanceof IText)) return;
@@ -493,6 +547,10 @@ export class StudioEditor {
     this.size = size;
     this.revision++;
     const scene = toTeeScene(saved, size);
+    // Text in a picked font draws right only once that font has loaded.
+    const fonts = new Set(STUDIO_VIEWS.flatMap((v) => scene.sides[v]?.objects ?? []).map((o) => fontOf(o.fontFamily)).filter((f): f is StudioFont => !!f));
+    await Promise.all([...fonts].map(loadStudioFont));
+    cache.clearFontCache();
     for (const v of STUDIO_VIEWS) {
       const side = scene.sides[v];
       const json = JSON.stringify({ version: side?.version, objects: side?.objects ?? [] });

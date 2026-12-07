@@ -1,4 +1,4 @@
-import { FabricImage, StaticCanvas, type TMat2D } from "fabric";
+import { FabricImage, IText, StaticCanvas, type TMat2D } from "fabric";
 import type { AssetType, DesignScene, SceneObject, SideScene } from "@/lib/design";
 import { setPngDpi } from "@/lib/png";
 import {
@@ -116,6 +116,8 @@ export async function exportDesign(scenes: Record<StudioView, string>, teeColor:
     const canvas = new StaticCanvas(undefined, { width: l.width, height: l.height, enableRetinaScaling: false, renderOnAddRemove: false });
     try {
       await canvas.loadFromJSON(scenes[view]);
+      // As in the editor: text drawn without the per-object cache, so no letter is trimmed.
+      for (const o of canvas.getObjects()) if (o instanceof IText) o.objectCaching = false;
 
       // Same order as the saved JSON: swap each inline picture for an asset reference.
       const objects: SceneObject[] = parsed.objects.map((o) => ({ ...o }));

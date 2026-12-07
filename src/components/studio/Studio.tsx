@@ -8,6 +8,7 @@ import { customPrintPrice } from "@/lib/custom-tee";
 import { formatNumber } from "@/lib/price";
 import { colorToken, type TeeColor } from "@/lib/products";
 import { STICKERS } from "@/lib/studio";
+import { STUDIO_FONTS } from "@/lib/studio-fonts";
 import { areasOf, isSleevePart } from "@/lib/tee-pattern";
 import type { StudioStyle } from "@/server/ai/guard";
 import type { CustomTeeOffer } from "@/server/custom-tee";
@@ -316,6 +317,10 @@ export function Studio({ aiAvailable, limit, signedIn, initial, loadFailed, offe
           onPhoto={(file) => onPhoto(file, "layer")}
           onText={(text, done) => editor.current?.setText(text, done)}
           onTextColor={(c) => editor.current?.setTextColor(c)}
+          onTextFont={(id) => {
+            const font = STUDIO_FONTS.find((f) => f.id === id);
+            if (font) void editor.current?.setTextFont(font);
+          }}
           onRemoveBackground={(id) => void onRemoveBackground(id)}
           cutting={busy === "cutout"}
           cutError={cutError}
