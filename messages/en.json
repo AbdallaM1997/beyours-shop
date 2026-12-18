@@ -16,12 +16,14 @@
     "closeMenu": "Close menu"
   },
   "home": {
-    "tag": "BE DIFFERENT",
-    "title": "Wear your own idea.",
-    "subtitle": "Bold tees for kids aged 2–14. Pick one you love, or design your own with our AI studio in two minutes.",
+    "banner": {
+      "line1": "Let them wear",
+      "line2": "who they are",
+      "lead": "Their name, their look, their favourite game, everything they love… on a tee <b>made just for them</b>.",
+      "cta": "Upload their photo now",
+      "kidAlt": "A smiling boy opens his jacket to show his tee: his name, Mazen, and a cartoon of him dunking a basketball"
+    },
     "shopCta": "Shop the drop",
-    "studioCta": "Design your tee",
-    "promptBubble": "“a dinosaur playing football”",
     "categories": {
       "boys": "Boys",
       "girls": "Girls",

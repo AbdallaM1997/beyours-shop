@@ -7,7 +7,8 @@ import { cn } from "@/lib/cn";
 import { formatNumber } from "@/lib/price";
 import type { StudioStyle } from "@/server/ai/guard";
 
-export type IdeaTab = "upload" | "cartoon" | "imagine";
+export type { IdeaTab } from "@/lib/studio";
+import type { IdeaTab } from "@/lib/studio";
 export const STYLES: StudioStyle[] = ["sticker", "cartoon", "pixel", "watercolor"];
 const MAX_PROMPT = 200;
 
@@ -26,6 +27,8 @@ type Props = {
   onGenerate: (input: { tab: "cartoon" | "imagine"; prompt: string; style: StudioStyle }) => void;
   onPick: (option: Option) => void;
   onChangeImage: (instruction: string) => void;
+  /** The tab shown first. */
+  startTab?: IdeaTab;
 };
 
 const chip = "rounded-full border-2 px-3 py-1 text-sm font-bold transition-colors";
@@ -34,7 +37,7 @@ export function IdeaPanel(p: Props) {
   const t = useTranslations("studio");
   const locale = useLocale();
   const num = (n: number) => formatNumber(n, locale);
-  const [tab, setTab] = useState<IdeaTab>("imagine");
+  const [tab, setTab] = useState<IdeaTab>(p.startTab ?? "imagine");
   const [prompt, setPrompt] = useState("");
   const [extra, setExtra] = useState("");
   const [style, setStyle] = useState<StudioStyle>("sticker");

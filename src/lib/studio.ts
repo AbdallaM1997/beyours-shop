@@ -48,3 +48,7 @@ export const STICKERS = [
 
 /** Ink colours for text, from the brand palette (CSS values resolved by the editor). */
 export const TEXT_COLORS = ["#FFBF03", "#F60883", "#98F800", "#2403B8", "#FFFFFF", "#000000"] as const;
+
+/** The Studio's idea tabs; a link can open one with `?tab=` (the Home banner opens "cartoon"). */
+export const IDEA_TABS = ["upload", "cartoon", "imagine"] as const;
+export type IdeaTab = (typeof IDEA_TABS)[number];

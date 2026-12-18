@@ -46,6 +46,8 @@ type Props = {
   loadFailed: boolean;
   /** Price and stock of custom tees; null without Supabase. */
   offer: CustomTeeOffer | null;
+  /** The idea tab shown first (`?tab=` on the Studio link). */
+  startTab?: IdeaTab;
 };
 
 /** The preview as a data URL too: the cart keeps it in localStorage. */
@@ -60,7 +62,7 @@ function toDataUrl(blob: Blob): Promise<string> {
   });
 }
 
-export function Studio({ aiAvailable, limit, signedIn, initial, loadFailed, offer }: Props) {
+export function Studio({ aiAvailable, limit, signedIn, initial, loadFailed, offer, startTab }: Props) {
   const t = useTranslations("studio");
   const locale = useLocale();
   const editor = useRef<StudioEditor | null>(null);
@@ -279,6 +281,7 @@ export function Studio({ aiAvailable, limit, signedIn, initial, loadFailed, offe
     <div className="grid gap-6 bg-mist px-4 py-6 lg:grid-cols-[minmax(300px,360px)_1fr_minmax(260px,320px)] lg:gap-0 lg:p-0">
       <section className="order-2 rounded-3xl border-[3px] border-ink bg-paper p-5 lg:order-1 lg:rounded-none lg:border-0 lg:border-e-2 lg:border-line lg:p-8">
         <IdeaPanel
+          startTab={startTab}
           aiAvailable={aiAvailable}
           remaining={remaining}
           limit={limit}

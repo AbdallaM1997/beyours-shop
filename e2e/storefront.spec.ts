@@ -204,3 +204,15 @@ test.describe("privacy policy and terms", () => {
     expect(await (await request.get("/sitemap.xml")).text()).not.toContain("/privacy");
   });
 });
+
+test("the Home banner says its line once in each language and opens the Studio on Cartoon my photo", async ({ page }) => {
+  await page.goto("/ar");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("خليه يلبسشخصيته");
+  await expect(page.getByRole("img", { name: /مازن/ })).toBeVisible();
+  await page.goto("/en");
+  const h1 = page.getByRole("heading", { level: 1 });
+  await expect(h1).toHaveText("Let them wearwho they are");
+  await page.getByRole("link", { name: "Upload their photo now" }).click();
+  await expect(page).toHaveURL(/\/en\/studio\?tab=cartoon$/);
+  await expect(page.getByRole("tab", { name: "Cartoon my photo" })).toHaveAttribute("aria-selected", "true");
+});
