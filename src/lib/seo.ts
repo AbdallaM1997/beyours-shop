@@ -10,7 +10,7 @@ import type { ProductDetail } from "./products";
 export const SITE_NAME = "BeYours";
 
 /** Storefront pages worth finding in search (paths after the locale; "" is Home). */
-export const PUBLIC_PATHS = ["", "/shop", "/studio", "/size-guide", "/shipping", "/faq"] as const;
+export const PUBLIC_PATHS = ["", "/shop", "/studio", "/ideas", "/experience", "/about", "/size-guide", "/shipping", "/faq"] as const;
 
 /** Never indexed: staff, APIs, sign-in and anything personal (carts, checkout, orders, accounts). */
 export const PRIVATE_PATHS = ["/admin", "/api", "/auth", ...routing.locales.flatMap((l) => ["account", "cart", "checkout", "login", "order", "dev"].map((p) => `/${l}/${p}`))];

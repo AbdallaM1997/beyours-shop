@@ -1,6 +1,7 @@
 import { deflateSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
-import { checkScene, expiredDesigns, MAX_OBJECTS_PER_SIDE, planDesignFiles, printPartsOf, printSidesOf, resolveScene, toTeeScene } from "@/lib/design";
+import {
+  garmentOf, checkScene, expiredDesigns, MAX_OBJECTS_PER_SIDE, planDesignFiles, printPartsOf, printSidesOf, resolveScene, toTeeScene } from "@/lib/design";
 import { chestBox, cmPerUnit } from "@/lib/tee-pattern";
 import { crc32, readPngDpi, readPngSize, setPngDpi } from "@/lib/png";
 
@@ -83,8 +84,16 @@ describe("checkScene", () => {
 
   it("accepts layers that use this design's assets and a placement for each print file", () => {
     const scene = tee({ front: { objects: [img(0), text()] }, back: { objects: [img(1, false)] } });
-    expect(checkScene(scene, 2, ["front"], SIZE)).toEqual({ ok: true, scene });
+    expect(checkScene(scene, 2, ["front"], SIZE)).toEqual({ ok: true, scene: { ...scene, garment: "tee" } });
     expect(printSidesOf(scene as never)).toEqual(["front"]);
+  });
+
+  it("keeps the garment, a tee when none is given, and refuses unknown ones", () => {
+    const front = { front: { objects: [text()] } };
+    expect(checkScene({ ...tee(front), garment: "hoodie" }, 0, ["front"], SIZE)).toMatchObject({ ok: true, scene: { garment: "hoodie" } });
+    expect(checkScene({ ...tee(front), garment: "cape" }, 0, ["front"], SIZE)).toEqual({ ok: false, problem: "bad_scene" });
+    expect(garmentOf({})).toBe("tee");
+    expect(garmentOf({ garment: "hoodie" })).toBe("hoodie");
   });
 
   it("refuses pictures that aren't this design's uploads", () => {
@@ -137,8 +146,8 @@ describe("toTeeScene", () => {
     const old = { sides: { front: { objects: [{ type: "IText", text: "Hi", left: 250, top: 0, scaleX: 1, scaleY: 1 }] }, leftSleeve: { objects: [text()] } } };
     const out = toTeeScene(old, "6-7");
     expect(out.layout).toBe("tee");
-    const k = 1 / 20 / cmPerUnit("6-7");
-    const box = chestBox("front");
+    const k = 1 / 20 / cmPerUnit("tee", "6-7");
+    const box = chestBox("tee", "front");
     const moved = out.sides.front!.objects[0];
     // The old area's middle (250 units = 12.5 cm) lands on the middle of the chest.
     expect(moved.left).toBeCloseTo(box.x + box.width / 2);

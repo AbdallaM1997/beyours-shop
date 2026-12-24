@@ -1,9 +1,10 @@
 import "server-only";
-import { PRINT_BUCKET, printPartsOf, UPLOADS_BUCKET, type DesignScene } from "@/lib/design";
+import { garmentOf, PRINT_BUCKET, printPartsOf, UPLOADS_BUCKET, type DesignScene } from "@/lib/design";
 import { activeOrders, layerReport, printFileName, type DesignStatus, type LayerInfo, type QueueTab } from "@/lib/design-review";
 import type { OrderStatus, PaymentStatus } from "@/lib/order-status";
 import type { PaymentMethod } from "@/lib/checkout";
 import { PRINT_AREAS_CM, PRINT_DPI } from "@/lib/studio";
+import type { Garment } from "@/lib/garments";
 import { isSleevePart, type Placement, type PrintPart } from "@/lib/tee-pattern";
 import { createServiceClient } from "@/lib/supabase/server";
 
@@ -132,6 +133,8 @@ function oldAreaPlacement(part: PrintPart): Placement {
 }
 
 export type DesignForReview = QueueItem & {
+  /** What it prints on (tee, hoodie). */
+  garment: Garment;
   savedAt: string | null;
   reviewedBy: string | null;
   printFiles: PrintFile[];
@@ -184,6 +187,7 @@ export async function getDesignForReview(id: string): Promise<DesignForReview | 
   return {
     id: r.id,
     status: r.status,
+    garment: garmentOf(scene),
     color: r.color,
     size: r.size,
     parts,

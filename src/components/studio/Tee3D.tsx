@@ -3,31 +3,31 @@
 import { useLocale, useTranslations } from "next-intl";
 import { Component, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
+import type { Garment } from "@/lib/garments";
 import { formatNumber } from "@/lib/price";
 import { AUTO_SPIN_DEG_PER_S, clampZoom, dragTurn, normalizeAngle, VIEW_ANGLES, VIEW_FACING, VIEW_FOCUS, viewAt, ZOOM } from "@/lib/tee-3d";
+import { backdropColor, hasWall, patternOf, type StudioScene } from "@/lib/studio-scene";
 import { fromTexture, STUDIO_VIEWS, textureTransform, viewLayout, type StudioView } from "@/lib/tee-pattern";
+import { reducedMotion } from "@/components/motion/effects";
+import { paintBackdrop } from "./backdrop";
 import { resolveColor } from "./color";
 import type { EditorState, StudioEditor } from "./editor";
-import { TeeScene, type Lighting, type TeeTexture, type TeeApi } from "./TeeScene";
-
-/**
- * How the 3D tee shows: `side` beside the flat editor on computers, the same size (turn, tap and
- * drag, Front / Back, a button to open it big); `full` with every control (zoom, spin, angle
- * slider, the layer bar): on phones when 3D is switched on, and opened big over the page.
- */
-export type Tee3DMode = "side" | "full";
+import { TeeScene, type TeeTexture, type TeeApi } from "./TeeScene";
 
 type Props = {
   /** Tee colour as a theme value, e.g. "var(--color-brand-pink)". */
   color: string;
   getEditor: () => StudioEditor | null;
   state: EditorState;
-  lighting: Lighting;
-  mode: Tee3DMode;
-  /** Open the 3D tee big (side). */
-  onExpand?: () => void;
-  /** Shape of the 3D box (CSS aspect-ratio): beside the editor it matches the flat tee. */
-  aspect?: string;
+  scene: StudioScene;
+  /** The flat editor is open below: a shorter 3D view with only zoom and spin. */
+  compact: boolean;
+  /** Size of the 3D box (shared with its placeholder, so nothing jumps). */
+  boxClass: string;
+  /** Goes up for each "Knit it" press. */
+  knitRun: number;
+  /** Hands over a function that takes a picture of the set (null when 3D is gone). */
+  onCamera: (take: (() => Promise<Blob | null>) | null) => void;
 };
 
 /** The tee's texture (square) and each side's art drawn into it: sharp on a phone, light on memory. */
@@ -60,7 +60,7 @@ type Drag =
  * Paint the tee's texture: every fabric piece in the tee colour, then each side's art through the
  * pattern (flat tee → texture coordinates), trimmed to its piece.
  */
-function paintTexture(target: HTMLCanvasElement, color: string, art: Partial<Record<StudioView, HTMLCanvasElement>>) {
+function paintTexture(target: HTMLCanvasElement, garment: Garment, color: string, art: Partial<Record<StudioView, HTMLCanvasElement>>) {
   target.width = TEXTURE_PX;
   target.height = TEXTURE_PX;
   const ctx = target.getContext("2d")!;
@@ -70,9 +70,9 @@ function paintTexture(target: HTMLCanvasElement, color: string, art: Partial<Rec
   for (const view of STUDIO_VIEWS) {
     const img = art[view];
     if (!img) continue;
-    const l = viewLayout(view);
+    const l = viewLayout(garment, view);
     for (const part of l.parts) {
-      const m = textureTransform(part.part, TEXTURE_PX);
+      const m = textureTransform(garment, part.part, TEXTURE_PX);
       ctx.save();
       ctx.setTransform(m[0], m[1], m[2], m[3], m[4], m[5]);
       ctx.beginPath();
@@ -91,12 +91,12 @@ function paintTexture(target: HTMLCanvasElement, color: string, art: Partial<Rec
  * below grow, shrink, turn or remove it. Tapping the empty back (or front) makes it the side new
  * layers go to.
  */
-export default function Tee3D({ color, getEditor, state, lighting, mode, onExpand, aspect = "400 / 420" }: Props) {
+export default function Tee3D({ color, getEditor, state, scene: set, compact, boxClass, knitRun, onCamera }: Props) {
   const t = useTranslations("studio.canvas.three");
   const tc = useTranslations("studio.canvas");
   const locale = useLocale();
   const [angle, setAngle] = useState(VIEW_FACING[state.view]);
-  const [zoom, setZoom] = useState<number>(mode === "full" ? ZOOM.initial : 1.2);
+  const [zoom, setZoom] = useState<number>(ZOOM.initial);
   const [spin, setSpin] = useState(false);
   const [texture, setTexture] = useState<TeeTexture | null>(null);
   const [colors, setColors] = useState<{ tee: string; ring: string } | null>(null);
@@ -110,6 +110,7 @@ export default function Tee3D({ color, getEditor, state, lighting, mode, onExpan
   const pickedHere = useRef<StudioView | null>(null);
 
   useEffect(() => setColors({ tee: resolveColor(color), ring: resolveColor("var(--color-brand-blue)") }), [color]);
+  const garment = state.garment;
 
   useEffect(() => {
     const el = box.current;
@@ -136,7 +137,7 @@ export default function Tee3D({ color, getEditor, state, lighting, mode, onExpan
         else delete art[v];
       }
       dirty.clear();
-      paintTexture(canvas, colors.tee, art);
+      paintTexture(canvas, garment, colors.tee, art);
       setTexture({ canvas, version: ++version });
     };
     const mark = (v: StudioView) => {
@@ -149,7 +150,7 @@ export default function Tee3D({ color, getEditor, state, lighting, mode, onExpan
       off();
       cancelAnimationFrame(frame);
     };
-  }, [getEditor, colors]);
+  }, [getEditor, colors, garment]);
 
   // Switching sides with the Front / Back buttons turns the tee to it.
   useEffect(() => {
@@ -178,14 +179,53 @@ export default function Tee3D({ color, getEditor, state, lighting, mode, onExpan
   const probe = useCallback(
     (x: number, y: number) => {
       const hit = api.current?.hit(x, y);
-      const at = hit && fromTexture(hit.uv);
+      const at = hit && fromTexture(state.garment, hit.uv);
       if (!at) return null;
       return { view: at.view, at: at.point, layer: getEditor()?.layerAt(at.view, at.point.x, at.point.y) ?? null };
     },
-    [getEditor],
+    [getEditor, state.garment],
   );
 
   const onApi = useCallback((a: TeeApi | null) => void (api.current = a), []);
+
+  // The wall behind the garment, painted again when the set or the box's size changes.
+  const wall = useRef<HTMLCanvasElement>(null);
+  const walled = hasWall(set);
+  useEffect(() => {
+    const el = wall.current;
+    if (!el || !walled) return;
+    const paint = () => {
+      const k = Math.min(2, window.devicePixelRatio || 1);
+      el.width = Math.round(el.clientWidth * k);
+      el.height = Math.round(el.clientHeight * k);
+      if (el.width && el.height) paintBackdrop(el.getContext("2d")!, el.width, el.height, resolveColor(backdropColor(set.backdrop)), patternOf(set.lighting));
+    };
+    const ro = new ResizeObserver(paint);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [set, walled]);
+
+  // A picture of the set as it stands, without the selection outline.
+  useEffect(() => {
+    onCamera(async () => {
+      getEditor()?.deselect();
+      // The outline leaves the cloth on the next repaint, which the 3D view shows a frame later.
+      for (let i = 0; i < 4; i++) await new Promise((r) => requestAnimationFrame(r));
+      const tee = api.current?.capture();
+      if (!tee) return null;
+      const out = document.createElement("canvas");
+      // At least 1600 px tall, sharp enough to share.
+      const k = Math.max(1, 1600 / tee.height);
+      out.width = Math.round(tee.width * k);
+      out.height = Math.round(tee.height * k);
+      const ctx = out.getContext("2d")!;
+      paintBackdrop(ctx, out.width, out.height, resolveColor(backdropColor(set.backdrop)), patternOf(set.lighting));
+      ctx.imageSmoothingQuality = "high";
+      ctx.drawImage(tee, 0, 0, out.width, out.height);
+      return new Promise((r) => out.toBlob(r, "image/png"));
+    });
+    return () => onCamera(null);
+  }, [getEditor, onCamera, set]);
 
   function onPointerDown(e: React.PointerEvent<HTMLDivElement>) {
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -220,7 +260,7 @@ export default function Tee3D({ color, getEditor, state, lighting, mode, onExpan
     // Follow the finger across the fabric of the same side (off the tee, or round the other side, it waits).
     const p = probe(e.clientX, e.clientY);
     if (!p || p.view !== d.view) return;
-    const l = viewLayout(d.view);
+    const l = viewLayout(state.garment, d.view);
     d.last = { x: clamp(d.origin.x + p.at.x - d.from.x, 0, l.width), y: clamp(d.origin.y + p.at.y - d.from.y, 0, l.height) };
     getEditor()?.moveSelectedTo(d.last.x, d.last.y, false);
   }
@@ -258,19 +298,22 @@ export default function Tee3D({ color, getEditor, state, lighting, mode, onExpan
   const degrees = formatNumber(Math.round(angle) % 360, locale);
   const selected = state.layers.find((l) => l.id === state.selectedId);
   const ed = getEditor();
-  const full = mode === "full";
 
   const scene = (
     <WebGLBoundary fallback={<p className="grid size-full place-items-center p-3 text-center text-xs font-bold" dir="auto">{t("unavailable")}</p>}>
       {colors ? (
         <TeeScene
+          garment={garment}
           color={colors.tee}
           ringColor={colors.ring}
           texture={texture}
           angle={angle}
           zoom={zoom}
           focus={VIEW_FOCUS[state.view]}
-          lighting={lighting}
+          lighting={set.lighting}
+          ring={!walled}
+          knitRun={knitRun}
+          knitTurn={!reducedMotion()}
           paused={!onScreen}
           onApi={onApi}
         />
@@ -300,8 +343,9 @@ export default function Tee3D({ color, getEditor, state, lighting, mode, onExpan
   return (
     <div className="flex w-full flex-col items-center gap-3">
       {/* A picture of the tee: never mirrored in Arabic. */}
-      <div dir="ltr" className={cn("relative w-full", full ? "max-w-[520px]" : "rounded-3xl border-2 border-line bg-paper")}>
-        {full && (
+      <div dir="ltr" className={cn("relative w-full overflow-hidden rounded-3xl", walled && "ring-[3px] ring-ink")}>
+        {walled && <canvas ref={wall} className="absolute inset-0 size-full" aria-hidden="true" />}
+        {!compact && (
           // Physical left: inside the LTR picture, whatever the sticker's own language.
           <span dir="auto" className="absolute left-1 top-1 z-10 -rotate-3 animate-wiggle rounded-full border-2 border-ink bg-brand-lime px-2.5 py-0.5 text-[11px] font-extrabold sm:px-3 sm:py-1 sm:text-xs">
             {t("sticker")}
@@ -311,8 +355,7 @@ export default function Tee3D({ color, getEditor, state, lighting, mode, onExpan
           ref={box}
           role="application"
           aria-label={t("label")}
-          style={{ aspectRatio: aspect }}
-          className={cn("w-full touch-none select-none", cursor === "move" ? "cursor-move" : "cursor-grab active:cursor-grabbing")}
+          className={cn(boxClass, "relative w-full touch-none select-none", cursor === "move" ? "cursor-move" : "cursor-grab active:cursor-grabbing")}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
@@ -321,14 +364,7 @@ export default function Tee3D({ color, getEditor, state, lighting, mode, onExpan
           {scene}
         </div>
 
-        {!full && onExpand && (
-          <button type="button" onClick={onExpand} aria-label={t("open")} className={cn(round, "absolute end-2 top-2 text-base")}>
-            ⤢
-          </button>
-        )}
-
-        {full && (
-          <div className="absolute end-0 top-1/4 flex flex-col items-center gap-1.5">
+          <div className="absolute end-2 top-1/2 -translate-y-1/2">
             <div className="flex flex-col gap-1 rounded-full border-2 border-ink bg-paper p-1">
               <button type="button" className={round} aria-label={t("zoomIn")} disabled={zoom >= ZOOM.max} onClick={() => setZoom((z) => clampZoom(z + ZOOM.step))}>
                 +
@@ -351,10 +387,8 @@ export default function Tee3D({ color, getEditor, state, lighting, mode, onExpan
                 ⌂
               </button>
             </div>
-            <span dir="auto" className="text-[11px] font-bold text-muted">{t("autoSpin")}</span>
           </div>
-        )}
-        {full && selected && ed && (
+        {!compact && selected && ed && (
           <div
             role="group"
             aria-label={t("editLayer")}
@@ -387,15 +421,13 @@ export default function Tee3D({ color, getEditor, state, lighting, mode, onExpan
         )}
       </div>
 
-      {sides}
-
-      <p dir="auto" className="text-center text-xs font-bold text-muted">
-        <span aria-hidden="true">👆 </span>
-        {t("drag")}
-      </p>
-
-      {full && (
+      {!compact && (
         <>
+          {sides}
+          <p dir="auto" className="text-center text-xs font-bold text-muted">
+            <span aria-hidden="true">👆 </span>
+            {t("drag")}
+          </p>
           {/* 0° on the left like the slider itself, in both languages. */}
           <label dir="ltr" className="flex w-full max-w-sm items-center gap-3 text-xs font-bold">
             <span className="sr-only">{t("angle")}</span>

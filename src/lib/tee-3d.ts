@@ -5,6 +5,9 @@
  * front faces +z and the wearer's left is +x. Prints are painted on the model's own texture, laid
  * out by its sewing pattern (tee-pattern.ts), so 2D, 3D and the print files all agree.
  */
+import type { Garment, ModelCredit } from "./garments";
+import { HOODIE_PATTERN } from "./garments/hoodie-data";
+import { SWEATSHIRT_PATTERN } from "./garments/sweatshirt-data";
 import type { StudioView } from "./tee-pattern";
 
 export type Vec3 = { x: number; y: number; z: number };
@@ -29,6 +32,29 @@ export const TEE_MODEL = {
   label: "FABRIC_4",
   credit: { title: "TShirt Basic Marvelous", author: "NairoDraw", url: "https://sketchfab.com/3d-models/tshirt-basic-marvelous-61ac2653467c4ac688a4a05af7844a55", license: "CC BY 4.0" },
 } as const;
+
+/**
+ * Each garment's 3D model. The tee is moved into tee coordinates here (TEE_MODEL) and has its fold
+ * shade in a separate file; a prepared garment (scripts/prepare-garment.mjs) is already in place,
+ * with its fold shade in its vertex colours and its seam normals on its second texture coordinates.
+ */
+export type GarmentModel = {
+  url: string;
+  /** Fold shade baked by scripts/bake-ao.mjs, or null when it is in the model. */
+  ao: string | null;
+  /** Knit tiles across the model's normal map coordinates. */
+  knitRepeat: number;
+  /** How strongly the model's own normal map shows. */
+  normalScale: number;
+  credit: ModelCredit;
+};
+
+export const GARMENT_MODELS: Record<Garment, GarmentModel> = {
+  tee: { url: TEE_MODEL.url, ao: TEE_MODEL.url.replace(/\.glb$/, ".ao.json"), knitRepeat: 56, normalScale: 0.8, credit: TEE_MODEL.credit },
+  hoodie: { url: "/models/hoodie.glb", ao: null, knitRepeat: 40, normalScale: 0.8, credit: HOODIE_PATTERN.credit },
+  // Its own normal map already has a coarse knit: softer, and our knit finer.
+  sweatshirt: { url: "/models/sweatshirt.glb", ao: null, knitRepeat: 90, normalScale: 0.3, credit: SWEATSHIRT_PATTERN.credit },
+};
 
 /** A model point (cm) in tee coordinates. */
 export const modelToTee = (p: Vec3): Vec3 => mul(sub(p, TEE_MODEL.origin), TEE_MODEL.scale);

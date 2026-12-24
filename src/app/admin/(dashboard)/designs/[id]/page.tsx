@@ -48,7 +48,7 @@ export default async function AdminDesignPage({ params }: Props) {
             Design for {orders.length ? orders.map((o) => `#${o.number}`).join(", ") : "no open order"}
           </h1>
           <p className="text-muted">
-            {statusLabel(design.color)} tee · {design.size} yrs · prints on the {design.parts.map((part) => PART_LABELS[part].toLowerCase()).join(", ")}
+            {statusLabel(design.color)} {design.garment} · {design.size} yrs · prints on the {design.parts.map((part) => PART_LABELS[part].toLowerCase()).join(", ")}
           </p>
         </div>
         <span className={`rounded-full border-2 border-ink px-3 py-1 font-extrabold ${STATUS_BG[design.status]}`}>{STATUS_LABELS[design.status]}</span>
@@ -59,7 +59,7 @@ export default async function AdminDesignPage({ params }: Props) {
           <section className={card}>
             <h2 className="font-display text-2xl font-bold">Print files</h2>
             <p className="text-sm text-muted">
-              Transparent PNGs, one per piece of the tee with ink, cut to the ink and made for the {design.size} yrs tee. Body prints are placed from the middle of
+              Transparent PNGs, one per piece of the {design.garment} with ink, cut to the ink and made for the {design.size} yrs {design.garment}. Body prints are placed from the middle of
               the neckline, sleeve prints from the top of the shoulder seam. Shown on the tee colour.
             </p>
             <div className="grid gap-4 sm:grid-cols-2">

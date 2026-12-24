@@ -5,6 +5,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { cart } from "@/components/cart/cart-store";
 import { burst, flyToCart } from "@/components/motion/effects";
 import { customPrintPrice } from "@/lib/custom-tee";
+import { garmentOf } from "@/lib/design";
+import { blankSlug, type Garment } from "@/lib/garments";
 import { formatNumber } from "@/lib/price";
 import { colorToken, type TeeColor } from "@/lib/products";
 import { STICKERS } from "@/lib/studio";
@@ -25,9 +27,11 @@ import { TeePanel } from "./TeePanel";
 type AiReply = { images?: { mimeType: string; data: string }[]; remaining?: number; reason?: string };
 
 const EMPTY: EditorState = {
+  garment: "tee",
   view: "front",
   layers: [],
   selectedId: null,
+  selectedCm: null,
   canUndo: false,
   canRedo: false,
   empty: true,
@@ -44,14 +48,16 @@ type Props = {
   initial: EditableDesign | null;
   /** ?design= was given but the design can't be opened (expired, someone else's). */
   loadFailed: boolean;
-  /** Price and stock of custom tees; null without Supabase. */
-  offer: CustomTeeOffer | null;
+  /** Price and stock of each custom garment; null without Supabase. */
+  offers: Record<Garment, CustomTeeOffer | null> | null;
+  /** The garment a new design starts on (`?garment=` on the Studio link). */
+  startGarment?: Garment;
   /** The idea tab shown first (`?tab=` on the Studio link). */
   startTab?: IdeaTab;
 };
 
 /** The preview as a data URL too: the cart keeps it in localStorage. */
-type SavedMark = Saved & { revision: number; color: TeeColor; size: string; previewData: string };
+type SavedMark = Saved & { revision: number; garment: Garment; color: TeeColor; size: string; previewData: string };
 
 function toDataUrl(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -62,13 +68,15 @@ function toDataUrl(blob: Blob): Promise<string> {
   });
 }
 
-export function Studio({ aiAvailable, limit, signedIn, initial, loadFailed, offer, startTab }: Props) {
+export function Studio({ aiAvailable, limit, signedIn, initial, loadFailed, offers, startGarment, startTab }: Props) {
   const t = useTranslations("studio");
   const locale = useLocale();
   const editor = useRef<StudioEditor | null>(null);
   const [state, setState] = useState<EditorState>(EMPTY);
   const [color, setColor] = useState<TeeColor>(initial?.color ?? "blue");
   const [size, setSize] = useState(initial?.size ?? "6-7");
+  const [garment, setGarment] = useState<Garment>(initial ? garmentOf(initial.scene) : (startGarment ?? "tee"));
+  const offer = offers?.[garment] ?? null;
   const [remaining, setRemaining] = useState<number | null>(null);
   const [busy, setBusy] = useState<"generate" | "change" | "cutout" | null>(null);
   const [cutError, setCutError] = useState<"none" | null>(null);
@@ -95,7 +103,7 @@ export function Studio({ aiAvailable, limit, signedIn, initial, loadFailed, offe
   const onReady = useCallback(
     (ed: StudioEditor) => {
       editor.current = ed;
-      if (!initial) return;
+      if (!initial) return ed.setGarment(garment);
       ed.setSize(initial.size);
       void ed.loadScene(initial.scene, initial.size).then(async () => {
         setOpened(true);
@@ -104,7 +112,7 @@ export function Studio({ aiAvailable, limit, signedIn, initial, loadFailed, offe
         try {
           const previewData = await toDataUrl(await (await fetch(initial.previewUrl)).blob());
           const link = `${window.location.origin}/${locale}/studio?design=${initial.id}`;
-          setSaved({ id: initial.id, previewUrl: initial.previewUrl, previewData, link, revision: ed.revisionNow(), color: initial.color, size: initial.size });
+          setSaved({ id: initial.id, previewUrl: initial.previewUrl, previewData, link, revision: ed.revisionNow(), garment: garmentOf(initial.scene), color: initial.color, size: initial.size });
         } catch {
           // Without the preview the next Add to cart simply saves a copy.
         }
@@ -117,11 +125,13 @@ export function Studio({ aiAvailable, limit, signedIn, initial, loadFailed, offe
 
   // Prints are made for the chosen size, and pictures are checked for sharpness at it.
   useEffect(() => editor.current?.setSize(size), [size]);
+  // Another garment: the layers move onto it, keeping their place on the chest.
+  useEffect(() => editor.current?.setGarment(garment), [garment]);
 
   // Free the local preview picture when it's replaced or the Studio closes.
   useEffect(() => () => void (saved?.previewUrl.startsWith("blob:") && URL.revokeObjectURL(saved.previewUrl)), [saved]);
 
-  const dirty = !saved || saved.revision !== state.revision || saved.color !== color || saved.size !== size;
+  const dirty = !saved || saved.revision !== state.revision || saved.color !== color || saved.size !== size || saved.garment !== garment;
 
   async function onSave(): Promise<SavedMark | null> {
     const ed = editor.current;
@@ -145,6 +155,7 @@ export function Studio({ aiAvailable, limit, signedIn, initial, loadFailed, offe
         previewData: await toDataUrl(res.preview),
         link,
         revision: ed.revisionNow(),
+        garment,
         color,
         size,
       };
@@ -182,7 +193,7 @@ export function Studio({ aiAvailable, limit, signedIn, initial, loadFailed, offe
     void flyToCart(stageRef.current?.querySelector("[aria-busy]") ?? stageRef.current, mark.previewData);
     cart.add({
       variantId: variant.id,
-      slug: "custom-tee",
+      slug: blankSlug(garment),
       name: offer.name,
       size,
       color,
@@ -303,6 +314,8 @@ export function Studio({ aiAvailable, limit, signedIn, initial, loadFailed, offe
 
       <section className="order-3 rounded-3xl border-[3px] border-ink bg-paper p-5 lg:rounded-none lg:border-0 lg:border-s-2 lg:border-line lg:p-8">
         <TeePanel
+          garment={garment}
+          onGarment={setGarment}
           color={color}
           size={size}
           state={state}

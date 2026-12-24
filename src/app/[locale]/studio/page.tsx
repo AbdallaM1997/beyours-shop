@@ -7,11 +7,12 @@ import { IDEA_TABS } from "@/lib/studio";
 import { Studio } from "@/components/studio/Studio";
 import { aiConfigured } from "@/server/ai/client";
 import { DAILY_LIMIT } from "@/server/ai/guard";
-import { getCustomTeeOffer } from "@/server/custom-tee";
+import { isGarment } from "@/lib/garments";
+import { getCustomOffers } from "@/server/custom-tee";
 import { getDesignForEditing } from "@/server/designs";
 import { getUser } from "@/server/session";
 
-type Props = { params: Promise<{ locale: string }>; searchParams: Promise<{ design?: string | string[]; tab?: string | string[] }> };
+type Props = { params: Promise<{ locale: string }>; searchParams: Promise<{ design?: string | string[]; tab?: string | string[]; garment?: string | string[] }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { locale } = await params;
@@ -20,10 +21,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 export default async function StudioPage({ params, searchParams }: Props) {
-  const [{ locale }, { design, tab }] = await Promise.all([params, searchParams]);
+  const [{ locale }, { design, tab, garment }] = await Promise.all([params, searchParams]);
   setRequestLocale(locale);
   const designId = typeof design === "string" ? design : null;
-  const [user, initial, offer] = await Promise.all([getUser(), designId ? getDesignForEditing(designId) : null, getCustomTeeOffer()]);
+  const [user, initial, offers] = await Promise.all([getUser(), designId ? getDesignForEditing(designId) : null, getCustomOffers()]);
   const aiAvailable = aiConfigured() && !!process.env.SUPABASE_SECRET_KEY;
   return (
     <Studio
@@ -34,7 +35,9 @@ export default async function StudioPage({ params, searchParams }: Props) {
       signedIn={!!user}
       initial={initial}
       loadFailed={!!designId && !initial}
-      offer={offer}
+      offers={offers}
+      // `?garment=hoodie` starts a new design on a hoodie.
+      startGarment={isGarment(garment) ? garment : undefined}
       // `?tab=upload|cartoon|imagine` opens that idea tab (the Home banner opens "Cartoon my photo").
       startTab={IDEA_TABS.find((x) => x === tab) ?? "imagine"}
     />

@@ -2,6 +2,7 @@ import { z } from "zod";
 import { normalizeEgyptPhone } from "./auth";
 import { MAX_QTY_PER_LINE } from "./cart";
 import { customPrintPrice, type PrintPrices } from "./custom-tee";
+import type { Garment } from "./garments";
 import { cartSubtotal, type Piasters } from "./price";
 import type { StudioSide } from "./studio";
 
@@ -83,7 +84,8 @@ export function mergeItems(items: OrderItemInput[]): OrderItemInput[] {
 export type PricingVariant = {
   id: string;
   stock: number;
-  product: { name_en: string; name_ar: string; base_price: number; is_active: boolean; is_blank: boolean };
+  /** `blank_garment`: which garment a Studio blank is (missing on older rows: the tee). */
+  product: { name_en: string; name_ar: string; base_price: number; is_active: boolean; is_blank: boolean; blank_garment?: string | null };
   age_size: string;
   color: string;
 };
@@ -102,7 +104,7 @@ export type PricedLine = {
 };
 
 /** A saved design as checkout sees it, already checked to belong to this customer or browser. */
-export type OrderDesign = { color: string; size: string; sides: StudioSide[] };
+export type OrderDesign = { garment?: Garment; color: string; size: string; sides: StudioSide[] };
 export type CustomPricing = { designs: Map<string, OrderDesign>; prices: PrintPrices };
 const NO_CUSTOM: CustomPricing = { designs: new Map(), prices: { printPrice: null, secondSidePrice: 0, sleevePrice: null } };
 
@@ -112,8 +114,8 @@ export type PricingResult =
 
 /**
  * Recalculate the order from database rows. The browser cart's prices are ignored.
- * Custom lines print a saved design on the hidden blank tee: the blank variant must match the
- * design's colour and size, custom tees must be on sale (blank active, print price set), and the
+ * Custom lines print a saved design on a hidden blank (one per garment): the blank must be the
+ * design's garment and the variant must match the design's colour and size, custom tees must be on sale (blank active, print price set), and the
  * price is the blank's price plus the print price for the design's printed sides.
  */
 export function priceOrder(items: OrderItemInput[], variants: PricingVariant[], shippingFee: Piasters, custom: CustomPricing = NO_CUSTOM): PricingResult {
@@ -128,8 +130,9 @@ export function priceOrder(items: OrderItemInput[], variants: PricingVariant[], 
     if (item.designId || v.product.is_blank) {
       const design = item.designId ? custom.designs.get(item.designId) : undefined;
       const print = design ? customPrintPrice(design.sides, custom.prices) : null;
-      // A blank tee alone, someone else's design, a mismatched variant or no print price yet.
-      if (!v.product.is_blank || !design || print === null || design.color !== v.color || design.size !== v.age_size) {
+      // A blank alone, someone else's design, another garment, a mismatched variant or no print price yet.
+      const sameGarment = (v.product.blank_garment ?? "tee") === (design?.garment ?? "tee");
+      if (!v.product.is_blank || !design || !sameGarment || print === null || design.color !== v.color || design.size !== v.age_size) {
         return { ok: false, error: "unavailable", variantId: item.variantId };
       }
       customPrint = print;

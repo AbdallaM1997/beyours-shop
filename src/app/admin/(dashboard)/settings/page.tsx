@@ -23,7 +23,7 @@ export default async function AdminSettings() {
     getStaff(),
     getShopSettings(),
     getCustomTeeOffer(),
-    createServiceClient().from("products").select("id, is_active").eq("is_blank", true).maybeSingle(),
+    createServiceClient().from("products").select("id, is_active").eq("is_blank", true).eq("blank_garment", "tee").maybeSingle(),
     listShippingZones(),
     listTeam(),
   ]);

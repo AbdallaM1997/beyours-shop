@@ -67,7 +67,7 @@ test.describe("shop", () => {
 });
 
 // Every storefront page must fit a 375px phone without sideways scrolling, in both directions.
-const PAGES = ["", "/shop", "/product/thunder-kid-tee", "/cart", "/checkout", "/size-guide", "/shipping", "/faq", "/login", "/privacy", "/terms"];
+const PAGES = ["", "/shop", "/ideas", "/experience", "/about", "/product/thunder-kid-tee", "/cart", "/checkout", "/size-guide", "/shipping", "/faq", "/login", "/privacy", "/terms"];
 for (const locale of ["ar", "en"]) {
   test(`${locale} pages load without sideways scrolling`, async ({ page }) => {
     for (const path of PAGES) {
@@ -85,13 +85,16 @@ test("unknown pages show the not-found page", async ({ page }) => {
 });
 
 test.describe("phone menu", () => {
-  test("opens the shop sections and the Studio on small screens", async ({ page, isMobile }) => {
+  test("opens the shop, the new pages and the Studio on small screens", async ({ page, isMobile }) => {
     await page.goto("/en");
     const menu = page.getByRole("button", { name: "Menu" });
     if (!isMobile) {
       // Wide screens show the links in the header instead.
       await expect(menu).toBeHidden();
-      await expect(page.getByRole("banner").getByRole("link", { name: "Girls" })).toBeVisible();
+      const header = page.getByRole("banner");
+      for (const name of ["Be Shop", "Unique ideas", "Real experience", "About us"]) await expect(header.getByRole("link", { name })).toBeVisible();
+      // Boys, girls and baby are shop filters now, not header links.
+      await expect(header.getByRole("link", { name: "Girls" })).toHaveCount(0);
       return;
     }
 
@@ -103,9 +106,9 @@ test.describe("phone menu", () => {
     await expect(menu).toBeFocused();
 
     await menu.click();
-    await page.getByRole("banner").getByRole("link", { name: "Girls" }).click();
-    await expect(page).toHaveURL(/\/en\/shop\?c=girls$/);
-    await expect(page.getByRole("heading", { level: 1, name: "Girls" })).toBeVisible();
+    await page.getByRole("banner").getByRole("link", { name: "About us" }).click();
+    await expect(page).toHaveURL(/\/en\/about$/);
+    await expect(page.getByRole("heading", { level: 1, name: "About us" })).toBeVisible();
     await expect(menu).toHaveAttribute("aria-expanded", "false");
 
     await menu.click();
@@ -117,14 +120,16 @@ test.describe("phone menu", () => {
     test.skip(!isMobile, "phone only");
     await page.goto("/ar");
     await page.getByRole("button", { name: "القائمة" }).click();
-    await page.getByRole("banner").getByRole("link", { name: "المتجر" }).click();
-    await expect(page).toHaveURL(/\/ar\/shop$/);
+    await page.getByRole("banner").getByRole("link", { name: "إزاي نجيب أفكار تحفة" }).click();
+    await expect(page).toHaveURL(/\/ar\/ideas$/);
   });
 });
 
 // Pages that fill in after loading (the cart lives in the browser, the Studio editor loads
 // later) must not push what's on screen around. Google counts a layout shift score above 0.1 as poor.
 test("pages that load in the browser don't jump", async ({ page }) => {
+  // Opens the Studio twice, and its 3D view draws with software WebGL here.
+  test.slow();
   await page.addInitScript(() => {
     (window as unknown as { __cls: number }).__cls = 0;
     new PerformanceObserver((list) => {
@@ -153,11 +158,66 @@ test.describe("Studio and fonts load fast", () => {
     await ctx.close();
   });
 
-  test("the editor covers the whole tee and takes a text layer on the front and the back", async ({ page }) => {
+  test("the 3D tee and the flat editor show together, and a hoodie can be picked", async ({ page, isMobile }) => {
+    // The 3D tee draws with software WebGL here: everything is slower.
+    test.slow();
+    await page.goto("/en/studio");
+    await expect(page.locator(".upper-canvas")).toHaveCount(2);
+    const open = page.getByRole("button", { name: "2D flat view" });
+    const flat = page.getByRole("region", { name: "Flat (2D) editor of your tee" });
+    // Computers start with both; phones start with the 3D alone.
+    await expect(open).toHaveAttribute("aria-expanded", String(!isMobile));
+    if (isMobile) await open.click();
+    await expect(flat).toBeVisible();
+    // About 5 s with software WebGL on a computer-sized screen (under 2 s with a graphics card).
+    await expect(page.getByRole("application")).toBeVisible({ timeout: 30_000 });
+    await flat.getByRole("button", { name: "Close the flat view" }).click();
+    await expect(flat).toBeHidden();
+    await expect(open).toBeFocused();
+
+    // The garment: a text layer stays on when the tee becomes a hoodie.
+    await page.getByRole("button", { name: "+ Text" }).click();
+    await page.getByRole("button", { name: "Hoodie" }).click();
+    await expect(page.getByRole("button", { name: "Hoodie" })).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByRole("heading", { name: "Your hoodie" })).toBeVisible();
+    await page.getByRole("button", { name: "Sweatshirt" }).click();
+    await expect(page.getByRole("heading", { name: "Your sweatshirt" })).toBeVisible();
+    await open.click();
+    await expect(open).toHaveAttribute("aria-expanded", "true");
+    await expect(flat.getByRole("group", { name: "Side of the tee" }).getByRole("button", { name: /Front/ })).toContainText("1");
+  });
+
+  test("a layer goes to a sleeve with one tap, copies to the back, and the set changes", async ({ page }) => {
+    test.slow();
+    await page.goto("/en/studio");
+    await expect(page.locator(".upper-canvas")).toHaveCount(2);
+    await page.getByRole("button", { name: "+ Text" }).click();
+    const place = page.getByRole("group", { name: "Put it on" });
+    await expect(place.getByText(/cm$/)).toBeVisible();
+    const before = await place.getByText(/cm$/).textContent();
+    await place.getByRole("button", { name: "Left sleeve" }).click();
+    await expect(place.getByText(/cm$/)).not.toHaveText(before!);
+    await place.getByRole("button", { name: /Copy to the back/ }).click();
+    await expect(page.getByRole("heading", { name: /Layers · Back/ })).toBeVisible();
+    await expect(place.getByRole("button", { name: "Under the neck" })).toBeVisible();
+
+    await page.getByRole("button", { name: /Scene/ }).click();
+    const set = page.getByRole("group", { name: "3D photo set" });
+    await set.getByRole("button", { name: "Blinds" }).click();
+    await expect(set.getByRole("button", { name: "Blinds" })).toHaveAttribute("aria-pressed", "true");
+    await set.getByRole("button", { name: "Sky blue" }).click();
+    await expect(set.getByRole("button", { name: "Sky blue" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  test("the editor covers the whole tee and takes a text layer on the front and the back", async ({ page, isMobile }) => {
+    // The 3D tee draws with software WebGL here: everything is slower.
+    test.slow();
     await page.goto("/en/studio");
     // One live canvas per side of the tee: front and back, sleeves included.
     await expect(page.locator(".upper-canvas")).toHaveCount(2);
     await expect(page.getByText("Put things anywhere on the tee, sleeves too.", { exact: false })).toBeVisible();
+    // The Front / Back switch is in the flat (2D) view.
+    if (isMobile) await page.getByRole("button", { name: "2D flat view" }).click();
     await page.getByRole("button", { name: "+ Text" }).click();
     await expect(page.getByRole("button", { name: /Undo/ })).toBeEnabled();
 
@@ -207,12 +267,27 @@ test.describe("privacy policy and terms", () => {
 
 test("the Home banner says its line once in each language and opens the Studio on Cartoon my photo", async ({ page }) => {
   await page.goto("/ar");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("خليه يلبسشخصيته");
-  await expect(page.getByRole("img", { name: /مازن/ })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("خليه يلبس شخصيته");
+  await expect(page.getByRole("img", { name: /بيفتح الجاكت/ })).toBeVisible();
   await page.goto("/en");
   const h1 = page.getByRole("heading", { level: 1 });
-  await expect(h1).toHaveText("Let them wearwho they are");
-  await page.getByRole("link", { name: "Upload their photo now" }).click();
+  await expect(h1).toHaveText("Let them wear who they are");
+  await page.getByRole("link", { name: "Try it now" }).click();
   await expect(page).toHaveURL(/\/en\/studio\?tab=cartoon$/);
   await expect(page.getByRole("tab", { name: "Cartoon my photo" })).toHaveAttribute("aria-selected", "true");
+});
+
+test("the idea machine mixes a new idea, adds the name and types it into the Studio", async ({ page }) => {
+  test.slow(); // the Studio's 3D view draws with software GL in CI
+  await page.goto("/en/ideas");
+  const idea = page.getByText(/^“A cat playing football on the moon”$/);
+  await expect(idea).toBeVisible();
+  await page.getByRole("button", { name: "New idea" }).click();
+  await expect(idea).toBeHidden();
+  await page.getByLabel("Your kid's name (optional)").fill("Mazen");
+  const sentence = (await page.getByText(/, with the name “Mazen””$/).textContent())!.slice(1, -1);
+  await page.getByRole("link", { name: /Use this idea/ }).click();
+  // The idea travels in sessionStorage, so the name never goes in the address.
+  await expect(page).toHaveURL(/\/en\/studio\?tab=imagine$/);
+  await expect(page.getByRole("textbox", { name: /Describe/ })).toHaveValue(sentence);
 });

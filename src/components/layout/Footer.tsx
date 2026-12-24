@@ -28,11 +28,20 @@ export function Footer() {
         { label: t("whatsapp") },
       ],
     },
+    {
+      title: t("brand"),
+      items: [
+        { label: nav("beShop"), href: "/shop" },
+        { label: nav("ideas"), href: "/ideas" },
+        { label: nav("experience"), href: "/experience" },
+        { label: nav("about"), href: "/about" },
+      ],
+    },
     { title: t("payWith"), items: [{ label: t("cod") }, { label: t("cards") }, { label: t("wallets") }] },
   ];
   return (
     <footer className="bg-ink text-paper">
-      <div className="mx-auto grid max-w-7xl gap-10 px-4 py-14 md:grid-cols-4 md:px-16">
+      <div className="mx-auto grid max-w-7xl gap-10 px-4 py-14 sm:grid-cols-2 md:px-16 lg:grid-cols-5">
         <div className="flex flex-col gap-4">
           <Image src="/brand/logo.png" alt="BeYours" width={170} height={51} />
           <p className="text-sm">{t("tagline")}</p>

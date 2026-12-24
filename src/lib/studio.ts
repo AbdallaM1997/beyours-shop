@@ -52,3 +52,9 @@ export const TEXT_COLORS = ["#FFBF03", "#F60883", "#98F800", "#2403B8", "#FFFFFF
 /** The Studio's idea tabs; a link can open one with `?tab=` (the Home banner opens "cartoon"). */
 export const IDEA_TABS = ["upload", "cartoon", "imagine"] as const;
 export type IdeaTab = (typeof IDEA_TABS)[number];
+
+/**
+ * sessionStorage key for an idea picked on the Ideas page: the Studio puts it in the "Imagine it"
+ * box once and removes it. Kept out of the address so a kid's name never ends up in a link.
+ */
+export const STUDIO_IDEA_KEY = "beyours:studio-idea";

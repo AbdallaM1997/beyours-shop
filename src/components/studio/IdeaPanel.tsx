@@ -1,14 +1,14 @@
 "use client";
 
 import { useLocale, useTranslations } from "next-intl";
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/cn";
 import { formatNumber } from "@/lib/price";
 import type { StudioStyle } from "@/server/ai/guard";
 
 export type { IdeaTab } from "@/lib/studio";
-import type { IdeaTab } from "@/lib/studio";
+import { STUDIO_IDEA_KEY, type IdeaTab } from "@/lib/studio";
 export const STYLES: StudioStyle[] = ["sticker", "cartoon", "pixel", "watercolor"];
 const MAX_PROMPT = 200;
 
@@ -45,6 +45,20 @@ export function IdeaPanel(p: Props) {
   const fileId = useId();
   const promptId = useId();
   const changeId = useId();
+
+  // An idea picked on the Ideas page waits in sessionStorage (STUDIO_IDEA_KEY): fill it in once.
+  useEffect(() => {
+    let idea: string | null = null;
+    try {
+      idea = sessionStorage.getItem(STUDIO_IDEA_KEY);
+      sessionStorage.removeItem(STUDIO_IDEA_KEY);
+    } catch {
+      return;
+    }
+    if (!idea?.trim()) return;
+    setPrompt(idea.trim().slice(0, MAX_PROMPT));
+    setTab("imagine");
+  }, []);
 
   const ai = tab !== "upload";
   const canGenerate = p.aiAvailable && !p.busy && (p.remaining ?? 0) > 0 && (tab === "imagine" ? prompt.trim().length > 0 : !!p.photo);

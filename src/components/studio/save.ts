@@ -21,7 +21,7 @@ async function inBatches<T>(items: T[], size: number, run: (item: T) => Promise<
  */
 export async function saveDesign(editor: StudioEditor, tee: { color: TeeColor; colorValue: string; size: string }, onStep: (s: SaveStep) => void): Promise<SaveResult> {
   onStep("drawing");
-  const exported = await exportDesign(editor.scene(), tee.colorValue, tee.size);
+  const exported = await exportDesign(editor.scene(), tee.colorValue, tee.size, editor.currentGarment());
   const printParts = PRINT_PARTS.filter((p) => exported.prints[p]);
 
   const start = await startDesignSave({ color: tee.color, size: tee.size, printParts, assets: exported.assets.map((a) => a.type) });

@@ -1,6 +1,7 @@
 "use server";
 
 import { printPartsOf } from "@/lib/design";
+import { isGarment } from "@/lib/garments";
 import { areasOf } from "@/lib/tee-pattern";
 import { checkoutSchema, fieldErrors, priceOrder, type CheckoutInput, type OrderDesign, type PricingVariant } from "@/lib/checkout";
 import { createServiceClient } from "@/lib/supabase/server";
@@ -17,11 +18,11 @@ import { currentVisitorId } from "./visitor";
 async function loadOrderDesigns(db: ReturnType<typeof createServiceClient>, ids: string[], userId: string | null): Promise<Map<string, OrderDesign>> {
   if (ids.length === 0) return new Map();
   const visitorId = await currentVisitorId();
-  const { data } = await db.from("designs").select("id, owner_id, visitor_id, saved_at, color, size, print_paths").in("id", ids);
+  const { data } = await db.from("designs").select("id, owner_id, visitor_id, saved_at, garment, color, size, print_paths").in("id", ids);
   const mine = (data ?? []).filter(
     (d) => d.saved_at && d.color && d.size && ((userId && d.owner_id === userId) || (visitorId && d.visitor_id === visitorId)),
   );
-  return new Map(mine.map((d) => [d.id, { color: d.color, size: d.size, sides: areasOf(printPartsOf(d.print_paths as Record<string, string> | null)) }]));
+  return new Map(mine.map((d) => [d.id, { garment: isGarment(d.garment) ? d.garment : "tee", color: d.color, size: d.size, sides: areasOf(printPartsOf(d.print_paths as Record<string, string> | null)) }]));
 }
 
 export type PlaceOrderResult =
@@ -52,7 +53,7 @@ export async function placeOrder(input: CheckoutInput): Promise<PlaceOrderResult
     db.from("shipping_zones").select("id, fee, governorate_en, governorate_ar").eq("id", d.zoneId).maybeSingle(),
     db
       .from("product_variants")
-      .select("id, stock, age_size, color, product:products(name_en, name_ar, base_price, is_active, is_blank)")
+      .select("id, stock, age_size, color, product:products(name_en, name_ar, base_price, is_active, is_blank, blank_garment)")
       .in("id", d.items.map((i) => i.variantId))
       .returns<PricingVariant[]>(),
     getUser(),

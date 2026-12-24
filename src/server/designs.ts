@@ -1,6 +1,7 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import {
+  garmentOf,
   checkScene,
   DAILY_SAVE_IP_LIMIT,
   DAILY_SAVE_LIMIT,
@@ -157,7 +158,7 @@ export async function finishDesign(who: Who, id: string, rawScene: unknown): Pro
     if (!size || size.width !== want.width || size.height !== want.height) return { ok: false, reason: "bad_print" };
   }
 
-  const { error } = await db.from("designs").update({ canvas_json: check.scene, saved_at: new Date().toISOString() }).eq("id", id);
+  const { error } = await db.from("designs").update({ canvas_json: check.scene, garment: garmentOf(check.scene), saved_at: new Date().toISOString() }).eq("id", id);
   if (error) {
     console.error("design finish failed", error.message);
     return { ok: false, reason: "not_found" };
