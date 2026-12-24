@@ -146,6 +146,9 @@ test("pages that load in the browser don't jump", async ({ page }) => {
   }
 });
 
+/** For tests that work in the Studio: about 35 s here, and CI's machines are over twice as slow. */
+const SOFTWARE_3D_MS = 180_000;
+
 test.describe("Studio and fonts load fast", () => {
   test("the Studio panels come from the server, before the editor code", async ({ browser }) => {
     // Without JavaScript the editor can't start, but the panels, toolbar and tee are all there.
@@ -160,7 +163,7 @@ test.describe("Studio and fonts load fast", () => {
 
   test("the 3D tee and the flat editor show together, and a hoodie can be picked", async ({ page, isMobile }) => {
     // The 3D tee draws with software WebGL here: everything is slower.
-    test.slow();
+    test.setTimeout(SOFTWARE_3D_MS);
     await page.goto("/en/studio");
     await expect(page.locator(".upper-canvas")).toHaveCount(2);
     const open = page.getByRole("button", { name: "2D flat view" });
@@ -188,7 +191,7 @@ test.describe("Studio and fonts load fast", () => {
   });
 
   test("a layer goes to a sleeve with one tap, copies to the back, and the set changes", async ({ page }) => {
-    test.slow();
+    test.setTimeout(SOFTWARE_3D_MS);
     await page.goto("/en/studio");
     await expect(page.locator(".upper-canvas")).toHaveCount(2);
     await page.getByRole("button", { name: "+ Text" }).click();
@@ -211,7 +214,7 @@ test.describe("Studio and fonts load fast", () => {
 
   test("the editor covers the whole tee and takes a text layer on the front and the back", async ({ page, isMobile }) => {
     // The 3D tee draws with software WebGL here: everything is slower.
-    test.slow();
+    test.setTimeout(SOFTWARE_3D_MS);
     await page.goto("/en/studio");
     // One live canvas per side of the tee: front and back, sleeves included.
     await expect(page.locator(".upper-canvas")).toHaveCount(2);

@@ -12,6 +12,7 @@ import { reducedMotion } from "@/components/motion/effects";
 import { paintBackdrop } from "./backdrop";
 import { resolveColor } from "./color";
 import type { EditorState, StudioEditor } from "./editor";
+import { drawsInSoftware } from "./software-gl";
 import { TeeScene, type TeeTexture, type TeeApi } from "./TeeScene";
 
 type Props = {
@@ -32,6 +33,8 @@ type Props = {
 
 /** The tee's texture (square) and each side's art drawn into it: sharp on a phone, light on memory. */
 const TEXTURE_PX = 2048;
+/** The same without a graphics card, where every upload is slow. */
+const LIGHT_TEXTURE_PX = 1024;
 const ART_PX = 1400;
 /** A press that moves less than this (CSS px) is a tap, not a drag. */
 const TAP_PX = 6;
@@ -61,18 +64,19 @@ type Drag =
  * pattern (flat tee → texture coordinates), trimmed to its piece.
  */
 function paintTexture(target: HTMLCanvasElement, garment: Garment, color: string, art: Partial<Record<StudioView, HTMLCanvasElement>>) {
-  target.width = TEXTURE_PX;
-  target.height = TEXTURE_PX;
+  const px = drawsInSoftware() ? LIGHT_TEXTURE_PX : TEXTURE_PX;
+  target.width = px;
+  target.height = px;
   const ctx = target.getContext("2d")!;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.fillStyle = color;
-  ctx.fillRect(0, 0, TEXTURE_PX, TEXTURE_PX);
+  ctx.fillRect(0, 0, px, px);
   for (const view of STUDIO_VIEWS) {
     const img = art[view];
     if (!img) continue;
     const l = viewLayout(garment, view);
     for (const part of l.parts) {
-      const m = textureTransform(garment, part.part, TEXTURE_PX);
+      const m = textureTransform(garment, part.part, px);
       ctx.save();
       ctx.setTransform(m[0], m[1], m[2], m[3], m[4], m[5]);
       ctx.beginPath();

@@ -8,6 +8,7 @@ import type { Garment } from "@/lib/garments";
 import { GARMENT_MODELS, normalizeAngle, shortestTurn, TEE_MODEL, type Vec3 } from "@/lib/tee-3d";
 import { patternOf, type Lighting, type LightPattern } from "@/lib/studio-scene";
 import { lightPattern } from "./backdrop";
+import { drawsInSoftware } from "./software-gl";
 import { KNITTED, knitNormalMap, withKnit, type KnitLevel } from "./knit";
 
 /** Picks the spot on the tee's fabric under a screen point: its texture coordinates (glTF: u across, v down the atlas). */
@@ -53,6 +54,14 @@ const CASTS = { shadow: true };
 
 /** How light the deepest folds stay (1 = no shade). */
 const FOLD_SHADE = 0.56;
+
+/**
+ * What the picture costs to draw. Without a graphics card (`light`) a full-quality frame takes
+ * seconds and freezes the page, so shadows on the cloth, sheen and easing go; colours stay.
+ */
+const FULL = { light: false, dpr: [1, 2] as [number, number], envMap: 256, floorShadow: 1024, sheen: 1, settleFrames: 6 };
+const LIGHT = { light: true, dpr: 0.75, envMap: 64, floorShadow: 128, sheen: 0, settleFrames: 2 };
+const quality = () => (drawsInSoftware() ? LIGHT : FULL);
 
 const toV3 = (p: Vec3) => new THREE.Vector3(p.x, p.y, p.z);
 
@@ -180,10 +189,11 @@ function Tee({ garment, color, texture, angle, knitRun, knitTurn, onApi }: Pick<
   // Ease towards the target angle the short way round, so buttons and the slider feel smooth.
   useFrame((_, delta) => {
     // The first frame after a rest counts the whole rest: treat it as one ordinary frame.
-    const dt = Math.min(delta, 0.1);
+    const { light } = quality();
+    const dt = Math.min(delta, light ? 0.6 : 0.1);
     const left = shortestTurn(shown.current, angle);
     // Close enough: land on it and stop drawing.
-    shown.current = Math.abs(left) < 0.05 ? normalizeAngle(angle) : normalizeAngle(shown.current + left * (1 - Math.exp(-10 * dt)));
+    shown.current = light || Math.abs(left) < 0.05 ? normalizeAngle(angle) : normalizeAngle(shown.current + left * (1 - Math.exp(-10 * dt)));
     if (shown.current !== normalizeAngle(angle)) invalidate();
     if (lastRun.current !== knitRun) {
       lastRun.current = knitRun;
@@ -240,12 +250,12 @@ function useFabric(color: string, map: THREE.Texture | null, normalMap: THREE.Te
   const knit = useMemo(() => knitNormalMap(), []);
   const materials = useMemo(() => {
     const cotton = (extra: THREE.MeshPhysicalMaterialParameters, repeat = knitRepeat) => {
-      const m = new THREE.MeshPhysicalMaterial({ roughness: 0.94, sheen: 0.3, sheenRoughness: 0.75, sheenColor: new THREE.Color("#ffffff"), normalMap, normalScale: new THREE.Vector2(normalScale, normalScale), vertexColors: true, envMapIntensity: 0.9, ...extra });
+      const m = new THREE.MeshPhysicalMaterial({ roughness: 0.94, sheen: 0.3 * quality().sheen, sheenRoughness: 0.75, sheenColor: new THREE.Color("#ffffff"), normalMap, normalScale: new THREE.Vector2(normalScale, normalScale), vertexColors: true, envMapIntensity: 0.9, ...extra });
       return normalMap ? withKnit(m, knit, repeat, level) : m;
     };
     return {
       outside: cotton({ side: THREE.FrontSide }),
-      inside: cotton({ side: THREE.BackSide, sheen: 0.15, envMapIntensity: 0.5 }),
+      inside: cotton({ side: THREE.BackSide, sheen: 0.15 * quality().sheen, envMapIntensity: 0.5 }),
       // The rib runs the other way and has tighter stitches.
       rib: cotton({ side: THREE.DoubleSide }, knitRepeat * 1.6),
       label: new THREE.MeshStandardMaterial({ color: "#f4f1ea", roughness: 0.8, side: THREE.DoubleSide }),
@@ -274,7 +284,7 @@ function CameraRig({ zoom, focus, angle, floor }: { zoom: number; focus: Vec3; a
     const dt = Math.min(delta, 0.1);
     const before = camera.position.clone();
     const lookBefore = look.current.clone();
-    const k = 1 - Math.exp(-8 * dt);
+    const k = quality().light ? 1 : 1 - Math.exp(-8 * dt);
     // Zoomed in, the camera looks at the chest or upper back (where the tee's turn puts it); zoomed out, at the whole tee.
     const near = Math.min(1, Math.max(0, (zoom - 1) / 0.8));
     const spot = toV3(focus).applyAxisAngle(new THREE.Vector3(0, 1, 0), THREE.MathUtils.degToRad(angle));
@@ -303,7 +313,7 @@ function Lights({ lighting }: { lighting: Lighting }) {
   const key = { castShadow: true, "shadow-mapSize": [2048, 2048] as [number, number], "shadow-bias": -0.0002, "shadow-normalBias": 0.04 };
   return lighting === "studio" ? (
     <>
-      <Environment key="studio" resolution={256} frames={1} environmentIntensity={0.72}>
+      <Environment key="studio" resolution={quality().envMap} frames={1} environmentIntensity={0.72}>
         {/* A big softbox above the camera, strips either side, a rim light behind, a soft floor bounce. */}
         <Lightformer form="rect" intensity={2.2} position={[0, 5, 6]} scale={[9, 5, 1]} target={[0, 0, 0]} />
         <Lightformer form="rect" intensity={1.3} position={[-7, 1, 2]} scale={[2.5, 9, 1]} target={[0, 0, 0]} />
@@ -316,7 +326,7 @@ function Lights({ lighting }: { lighting: Lighting }) {
     </>
   ) : (
     <>
-      <Environment key="sun" resolution={256} frames={1} environmentIntensity={1}>
+      <Environment key="sun" resolution={quality().envMap} frames={1} environmentIntensity={1}>
         {/* Warm sun, a wide blue sky, a dim warm ground. */}
         <Lightformer form="circle" intensity={6} color="#fff0d2" position={[7, 6, 4]} scale={2.5} target={[0, 0, 0]} />
         <Lightformer form="rect" intensity={0.9} color="#bcd4ff" position={[0, 9, 0]} rotation-x={Math.PI / 2} scale={[20, 20, 1]} />
@@ -339,7 +349,7 @@ function PatternLight({ pattern }: { pattern: LightPattern }) {
   useEffect(() => () => map.dispose(), [map]);
   return (
     <>
-      <Environment resolution={256} frames={1} environmentIntensity={0.75}>
+      <Environment resolution={quality().envMap} frames={1} environmentIntensity={0.75}>
         <Lightformer form="rect" intensity={1.8} position={[0, 5, 6]} scale={[9, 5, 1]} target={[0, 0, 0]} />
         <Lightformer form="rect" intensity={1.2} position={[-7, 1, 2]} scale={[2.5, 9, 1]} target={[0, 0, 0]} />
         <Lightformer form="rect" intensity={0.8} position={[7, 1, 2]} scale={[2.5, 9, 1]} target={[0, 0, 0]} />
@@ -364,14 +374,11 @@ function PatternLight({ pattern }: { pattern: LightPattern }) {
   );
 }
 
-/** Frames drawn after a change: light maps, shadows and textures take a few to arrive. */
-const SETTLE_FRAMES = 6;
-
-/** Draws again after anything about the picture changes, then lets the 3D rest. */
+/** Draws again after anything about the picture changes (light maps, shadows and textures take a few frames to arrive), then lets the 3D rest. */
 function Redraw() {
   const invalidate = useThree((s) => s.invalidate);
   // Every render of the scene is a change: the texture, colour, turn and light all come in as props.
-  useEffect(() => invalidate(SETTLE_FRAMES));
+  useEffect(() => invalidate(quality().settleFrames));
   return null;
 }
 
@@ -387,19 +394,20 @@ useLoader.preload(THREE.FileLoader, GARMENT_MODELS.tee.ao!);
 
 /** The WebGL canvas: the tee with its prints, lights and floor. Loaded only when the 3D view opens. */
 export function TeeScene({ garment, color, ringColor, texture, angle, zoom, focus, lighting, ring, knitRun, knitTurn, paused, onApi }: Props) {
+  const q = quality();
   return (
     <Canvas
       // Drawn only when something changes (see Redraw), which spares phone batteries.
       frameloop={paused ? "never" : "demand"}
-      shadows
+      shadows={!q.light}
       camera={{ position: [0, CAMERA_Y, CAMERA_Z], fov: 30 }}
-      dpr={[1, 2]}
+      dpr={q.dpr}
       // Photo-like colour that keeps the tee's real colour: the Khronos "PBR Neutral" curve rolls off
       // bright highlights softly like film, but unlike ACES it doesn't wash the brand blue towards violet.
-      gl={{ antialias: true, alpha: true, toneMapping: THREE.NeutralToneMapping, toneMappingExposure: 1.12 }}
+      gl={{ antialias: !q.light, alpha: true, toneMapping: THREE.NeutralToneMapping, toneMappingExposure: 1.12 }}
     >
       {/* Shadows that soften the further they fall, like under a real softbox. */}
-      <SoftShadows size={22} samples={12} focus={0.6} />
+      {!q.light && <SoftShadows size={22} samples={12} focus={0.6} />}
       <CameraRig zoom={zoom} focus={focus} angle={angle} floor={ring} />
       <Lights lighting={lighting} />
       <Suspense fallback={null}>
@@ -408,7 +416,7 @@ export function TeeScene({ garment, color, ringColor, texture, angle, zoom, focu
       </Suspense>
       <Redraw />
       {ring && <Ring color={ringColor} />}
-      <ContactShadows position={[0, FLOOR_Y, 0]} opacity={0.5} scale={7} blur={2.8} far={4.5} resolution={1024} color="#1b1238" />
+      <ContactShadows position={[0, FLOOR_Y, 0]} opacity={0.5} scale={7} blur={2.8} far={4.5} resolution={q.floorShadow} color="#1b1238" />
     </Canvas>
   );
 }
