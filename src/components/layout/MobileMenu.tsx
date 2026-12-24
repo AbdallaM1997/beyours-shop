@@ -4,6 +4,7 @@ import { useTranslations } from "next-intl";
 import { useEffect, useId, useRef, useState } from "react";
 import { Link } from "@/i18n/navigation";
 import { cn } from "@/lib/cn";
+import { NAV_LINKS } from "./nav-links";
 
 /**
  * The header links for screens under 1024px, where the desktop list is hidden: a menu button that
@@ -61,10 +62,9 @@ export function MobileMenu() {
         className="absolute inset-x-0 top-full z-40 border-y-[3px] border-ink bg-brand-blue px-4 pb-6 pt-3 shadow-[0_6px_0_#000]"
       >
         <ul className="mx-auto flex max-w-7xl flex-col gap-1">
-          <li><Link href="/shop" onClick={close} className={item}>{t("shop")}</Link></li>
-          <li><Link href="/shop?c=boys" onClick={close} className={item}>{t("boys")}</Link></li>
-          <li><Link href="/shop?c=girls" onClick={close} className={item}>{t("girls")}</Link></li>
-          <li><Link href="/shop?c=baby" onClick={close} className={item}>{t("baby")}</Link></li>
+          {NAV_LINKS.map((l) => (
+            <li key={l.href}><Link href={l.href} onClick={close} className={item}>{t(l.key)}</Link></li>
+          ))}
           <li><Link href="/account" onClick={close} className={item}>{t("account")}</Link></li>
           <li className="pt-3">
             <Link

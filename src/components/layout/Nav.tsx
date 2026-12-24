@@ -4,6 +4,7 @@ import { Link } from "@/i18n/navigation";
 import { CartCount } from "@/components/cart/CartCount";
 import { LocaleSwitcher } from "./LocaleSwitcher";
 import { MobileMenu } from "./MobileMenu";
+import { NAV_LINKS } from "./nav-links";
 
 export function Nav() {
   const t = useTranslations("nav");
@@ -13,11 +14,10 @@ export function Nav() {
         <Link href="/" aria-label="BeYours home">
           <Image src="/brand/logo.png" alt="BeYours" width={150} height={45} priority className="h-auto w-28 sm:w-[150px]" />
         </Link>
-        <ul className="hidden items-center gap-8 font-bold text-paper lg:flex">
-          <li><Link href="/shop" className="nav-link">{t("shop")}</Link></li>
-          <li><Link href="/shop?c=boys" className="nav-link">{t("boys")}</Link></li>
-          <li><Link href="/shop?c=girls" className="nav-link">{t("girls")}</Link></li>
-          <li><Link href="/shop?c=baby" className="nav-link">{t("baby")}</Link></li>
+        <ul className="hidden items-center gap-5 font-bold text-paper lg:flex xl:gap-7">
+          {NAV_LINKS.map((l) => (
+            <li key={l.href}><Link href={l.href} className="nav-link whitespace-nowrap">{t(l.key)}</Link></li>
+          ))}
           <li>
             <Link href="/studio" className="inline-block rounded-full border-2 border-ink bg-brand-lime px-3 py-1.5 font-display font-semibold text-ink transition-transform hover:-rotate-3 hover:scale-105">
               <span className="inline-block animate-twinkle">✦</span> {t("studio")}

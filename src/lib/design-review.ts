@@ -5,7 +5,7 @@
  * or asks for changes. An order with custom designs only moves on to printing once all of them
  * are approved (src/lib/order-status.ts).
  */
-import type { DesignScene } from "./design";
+import { garmentOf, type DesignScene } from "./design";
 import type { OrderStatus } from "./order-status";
 import { MIN_PRINT_DPI, printDpi, STUDIO_SIDES, type LayerKind, type StudioSide } from "./studio";
 import { teeDpi, type PrintPart } from "./tee-pattern";
@@ -88,7 +88,7 @@ export function layerReport(scene: DesignScene, size: string): LayerInfo[] {
       const kind = KINDS.includes(o.layerKind as LayerKind) ? (o.layerKind as LayerKind) : "unknown";
       const isImage = String(o.type).toLowerCase() === "image";
       const scale = Math.max(Number(o.scaleX) || 1, Number(o.scaleY) || 1);
-      const dpi = isImage && scale > 0 ? (scene.layout === "tee" ? teeDpi(scale, size) : printDpi(scale)) : undefined;
+      const dpi = isImage && scale > 0 ? (scene.layout === "tee" ? teeDpi(garmentOf(scene), scale, size) : printDpi(scale)) : undefined;
       out.push({
         side,
         kind,

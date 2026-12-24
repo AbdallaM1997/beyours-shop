@@ -1,11 +1,13 @@
-import { cache, Canvas, FabricImage, FabricObject, Group, IText, Point, Polygon, util } from "fabric";
+import { cache, Canvas, FabricImage, FabricObject, Group, IText, Point, Polygon, runningAnimations, util } from "fabric";
 import { removeLightBackground } from "@/lib/remove-background";
-import { toTeeScene, type DesignScene } from "@/lib/design";
+import { garmentOf, toTeeScene, type DesignScene } from "@/lib/design";
 import { MIN_PRINT_DPI, type LayerKind } from "@/lib/studio";
 import { defaultFont, fontOf, fontStack, type StudioFont } from "@/lib/studio-fonts";
 import { composeSide, type DrawSide } from "./compose";
 import { loadStudioFont } from "./fonts";
-import { chestBox, measureInk, PRINT_PARTS, REFERENCE_SIZE, STUDIO_VIEWS, teeDpi, viewLayout, type Box, type PrintPart, type StudioView } from "@/lib/tee-pattern";
+import type { Garment } from "@/lib/garments";
+import { spotBox, type Spot } from "@/lib/placements";
+import { chestBox, cmPerUnit, measureInk, PRINT_PARTS, REFERENCE_SIZE, STUDIO_VIEWS, teeDpi, viewLayout, type Box, type PrintPart, type StudioView } from "@/lib/tee-pattern";
 
 // Our own fields on every object, kept when the scene is saved and restored (undo, sides).
 FabricObject.customProperties = ["layerId", "layerKind", "layerName", "cutOut"];
@@ -25,10 +27,14 @@ export type Layer = {
   cutOut?: boolean;
 };
 export type EditorState = {
+  /** What is being designed (tee, hoodie). */
+  garment: Garment;
   /** The side of the tee being edited (front or back): new layers go here, undo works here. */
   view: StudioView;
   layers: Layer[];
   selectedId: string | null;
+  /** The selected layer's printed size on the chosen tee size, in centimetres. */
+  selectedCm: { width: number; height: number } | null;
   canUndo: boolean;
   canRedo: boolean;
   /** No layers on either side. */
@@ -42,7 +48,7 @@ export type EditorState = {
 };
 
 const HISTORY_LIMIT = 30;
-const CONTROL_STYLE = { cornerColor: "#FFFFFF", cornerStrokeColor: "#000000", borderColor: "#98F800", transparentCorners: false, cornerSize: 14 } as const;
+const CONTROL_STYLE = { cornerColor: "#FFFFFF", cornerStrokeColor: "#000000", borderColor: "#98F800", transparentCorners: false, cornerSize: 10, touchCornerSize: 28 } as const;
 
 type ViewState = { canvas: Canvas; current: string; past: string[]; future: string[]; ink: Partial<Record<PrintPart, Box>> };
 
@@ -85,8 +91,8 @@ function toCanvas(img: HTMLImageElement, opts: { maxSide?: number; removeBackgro
 const reducedMotion = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** The tee's outline on a side, as the canvas clip: anything off the tee is trimmed. */
-function teeClip(view: StudioView) {
-  const parts = viewLayout(view).parts.map((p) => new Polygon(p.outline.map((q) => ({ x: q.x, y: q.y })), { objectCaching: false }));
+function teeClip(g: Garment, view: StudioView) {
+  const parts = viewLayout(g, view).parts.map((p) => new Polygon(p.outline.map((q) => ({ x: q.x, y: q.y })), { objectCaching: false }));
   return new Group(parts, { absolutePositioned: true, objectCaching: false });
 }
 
@@ -100,6 +106,9 @@ export class StudioEditor {
   private view: StudioView = "front";
   private views: Record<StudioView, ViewState>;
   private size: string = REFERENCE_SIZE;
+  private garment: Garment = "tee";
+  /** Each side's width on screen (CSS px), to fit again when the garment changes. */
+  private widths: Partial<Record<StudioView, number>> = {};
   private restoring = false;
   private drawing = false;
   private counter = 0;
@@ -115,10 +124,10 @@ export class StudioEditor {
   ) {
     this.views = {} as Record<StudioView, ViewState>;
     for (const view of STUDIO_VIEWS) {
-      const l = viewLayout(view);
+      const l = viewLayout(this.garment, view);
       const canvas = new Canvas(els[view], { preserveObjectStacking: true, selection: false, uniformScaling: true, controlsAboveOverlay: true });
       canvas.setDimensions({ width: l.width, height: l.height });
-      canvas.clipPath = teeClip(view);
+      canvas.clipPath = teeClip(this.garment, view);
       const empty = JSON.stringify(canvas.toObject());
       this.views[view] = { canvas, current: empty, past: [], future: [], ink: {} };
 
@@ -130,6 +139,14 @@ export class StudioEditor {
       canvas.on("selection:updated", emit);
       canvas.on("selection:cleared", emit);
       canvas.on("text:changed", emit);
+      // The printed size follows the finger while a layer is being resized.
+      canvas.on("object:scaling", emit);
+      // Front and back can both be on screen: touching one makes it the side being edited.
+      canvas.on("mouse:down:before", () => {
+        if (view === this.view) return;
+        this.switchTo(view);
+        this.emit();
+      });
       // The 3D view redraws a side whenever its canvas paints (not for our own copies).
       canvas.on("after:render", () => {
         if (this.drawing) return;
@@ -172,12 +189,65 @@ export class StudioEditor {
 
   /** Fit a side's editor to `width` CSS pixels (height follows the tee). */
   resize(view: StudioView, width: number) {
-    const l = viewLayout(view);
+    this.widths[view] = width;
+    const l = viewLayout(this.garment, view);
     const zoom = width / l.width;
     const c = this.views[view].canvas;
     c.setDimensions({ width, height: l.height * zoom });
     c.setZoom(zoom);
     c.requestRenderAll();
+  }
+
+  /**
+   * Design on another garment: each side's canvas takes that garment's flat shape and outline, and
+   * the layers move with the chest so they keep their place (a design across the chest stays across
+   * the chest).
+   */
+  setGarment(g: Garment) {
+    if (g === this.garment) return;
+    const before = this.garment;
+    this.applyGarment(g);
+    this.restoring = true;
+    for (const view of STUDIO_VIEWS) {
+      const from = chestBox(before, view);
+      const to = chestBox(g, view);
+      const k = to.width / from.width;
+      const c = this.views[view].canvas;
+      for (const o of c.getObjects()) {
+        const centre = o.getCenterPoint();
+        o.set({ scaleX: (o.scaleX ?? 1) * k, scaleY: (o.scaleY ?? 1) * k });
+        o.setPositionByOrigin(new Point(to.x + (centre.x - from.x) * k, to.y + (centre.y - from.y) * k), "center", "center");
+        o.setCoords();
+      }
+      // The moved layers are the new starting point: undo stays on this garment.
+      const s = this.views[view];
+      s.current = this.snapshot(view);
+      s.past = [];
+      s.future = [];
+    }
+    this.restoring = false;
+    this.revision++;
+    this.measure();
+    this.emit();
+    for (const v of STUDIO_VIEWS) this.views[v].canvas.requestRenderAll();
+  }
+
+  /** Each side's canvas takes the garment's flat shape and outline. */
+  private applyGarment(g: Garment) {
+    this.garment = g;
+    for (const view of STUDIO_VIEWS) {
+      const l = viewLayout(g, view);
+      const c = this.views[view].canvas;
+      c.clipPath = teeClip(g, view);
+      c.setDimensions({ width: l.width, height: l.height });
+      const w = this.widths[view];
+      if (w) this.resize(view, w);
+    }
+  }
+
+  /** The garment being designed. */
+  currentGarment() {
+    return this.garment;
   }
 
   /** The tee size: prints are made for it, and pictures are checked for sharpness at it. */
@@ -237,26 +307,26 @@ export class StudioEditor {
     const raws: Partial<Record<StudioView, HTMLCanvasElement>> = {};
     const draw: DrawSide = (v, ctx, m) => {
       if (!this.hasLayers(v)) return;
-      const img = (raws[v] ??= this.raw(v, Math.ceil(viewLayout(v).width * (width / viewLayout(view).width))));
-      const k = viewLayout(v).width / img.width;
+      const img = (raws[v] ??= this.raw(v, Math.ceil(viewLayout(this.garment, v).width * (width / viewLayout(this.garment, view).width))));
+      const k = viewLayout(this.garment, v).width / img.width;
       ctx.setTransform(m[0] * k, m[1] * k, m[2] * k, m[3] * k, m[4], m[5]);
       ctx.drawImage(img, 0, 0);
     };
-    const l = viewLayout(view);
+    const l = viewLayout(this.garment, view);
     const out = document.createElement("canvas");
     out.width = Math.ceil(width);
     out.height = Math.ceil((l.height * width) / l.width);
     const k = width / l.width;
-    composeSide(out.getContext("2d")!, view, [k, 0, 0, k, 0, 0], draw, { own });
+    composeSide(this.garment, out.getContext("2d")!, view, [k, 0, 0, k, 0, 0], draw, { own });
     return out;
   }
 
   /** Where each side has ink (its own and what carries on from the other side), measured on a small copy. */
   private measure() {
     for (const view of STUDIO_VIEWS) {
-      const l = viewLayout(view);
+      const l = viewLayout(this.garment, view);
       const out = this.art(view, Math.ceil(l.width / INK_UNITS_PER_PX));
-      this.views[view].ink = out ? measureInk(view, out.getContext("2d")!.getImageData(0, 0, out.width, out.height).data, out.width, out.height, l.width / out.width) : {};
+      this.views[view].ink = out ? measureInk(this.garment, view, out.getContext("2d")!.getImageData(0, 0, out.width, out.height).data, out.width, out.height, l.width / out.width) : {};
     }
   }
 
@@ -270,7 +340,7 @@ export class StudioEditor {
       if (!w) continue;
       const art = this.art(view, w, { own: false });
       el.width = w;
-      el.height = Math.round((viewLayout(view).height * w) / viewLayout(view).width);
+      el.height = Math.round((viewLayout(this.garment, view).height * w) / viewLayout(this.garment, view).width);
       if (art) el.getContext("2d")!.drawImage(art, 0, 0);
     }
   }
@@ -304,15 +374,17 @@ export class StudioEditor {
         text: o instanceof IText ? o.text : undefined,
         font: o instanceof IText ? fontOf(o.fontFamily)?.id : undefined,
         visible: o.visible !== false,
-        lowRes: o instanceof FabricImage ? teeDpi(Math.max(o.scaleX ?? 1, o.scaleY ?? 1), this.size) < MIN_PRINT_DPI : false,
+        lowRes: o instanceof FabricImage ? teeDpi(this.garment, Math.max(o.scaleX ?? 1, o.scaleY ?? 1), this.size) < MIN_PRINT_DPI : false,
         cutOut: o.cutOut === true,
       }))
       .reverse(); // top layer first, like the Figma layers list
     const counts = Object.fromEntries(STUDIO_VIEWS.map((v) => [v, this.objects(v).length])) as Record<StudioView, number>;
     this.onChange({
+      garment: this.garment,
       view: this.view,
       layers,
       selectedId: active?.layerId ?? null,
+      selectedCm: active ? { width: active.getScaledWidth() * cmPerUnit(this.garment, this.size), height: active.getScaledHeight() * cmPerUnit(this.garment, this.size) } : null,
       canUndo: s.past.length > 0,
       canRedo: s.future.length > 0,
       empty: STUDIO_VIEWS.every((v) => counts[v] === 0),
@@ -336,7 +408,7 @@ export class StudioEditor {
     }
     if (this.disposed) return;
     // loadFromJSON replaces the canvas's clip with the saved one (none): put the tee back.
-    canvas.clipPath = teeClip(view);
+    canvas.clipPath = teeClip(this.garment, view);
     canvas.discardActiveObject();
     for (const o of canvas.getObjects()) {
       o.set(CONTROL_STYLE);
@@ -351,15 +423,34 @@ export class StudioEditor {
     this.emit();
   }
 
+  /** The layer popping in right now and the size it is growing to. */
+  private popping: { obj: Tagged; scaleX: number; scaleY: number; angle: number } | null = null;
+
+  /** Finish a pop-in at once, before something else sets the layer's size or turn. */
+  private settle() {
+    const p = this.popping;
+    if (!p) return;
+    this.popping = null;
+    runningAnimations.cancelByTarget(p.obj);
+    p.obj.set({ scaleX: p.scaleX, scaleY: p.scaleY, angle: p.angle });
+    p.obj.setCoords();
+  }
+
   /** A playful entrance for a new layer: it pops in from small with a little overshoot. */
   private popIn(obj: Tagged) {
     if (reducedMotion()) return;
+    this.settle();
     const sx = obj.scaleX ?? 1;
     const sy = obj.scaleY ?? 1;
     const angle = obj.angle ?? 0;
     obj.set({ scaleX: sx * 0.3, scaleY: sy * 0.3, angle: angle - 12 });
     const canvas = this.canvas;
-    obj.animate({ scaleX: sx, scaleY: sy, angle }, { duration: 520, easing: util.ease.easeOutBack, onChange: () => canvas.requestRenderAll(), onComplete: () => obj.setCoords() });
+    this.popping = { obj, scaleX: sx, scaleY: sy, angle };
+    const done = () => {
+      obj.setCoords();
+      if (this.popping?.obj === obj) this.popping = null;
+    };
+    obj.animate({ scaleX: sx, scaleY: sy, angle }, { duration: 520, easing: util.ease.easeOutBack, onChange: () => canvas.requestRenderAll(), onComplete: done });
   }
 
   private add(obj: Tagged, kind: LayerKind, name: string) {
@@ -381,7 +472,7 @@ export class StudioEditor {
     // Photos are capped at 2400 px: plenty for 300 DPI on most of the chest.
     const source = toCanvas(img, { maxSide: 2400, removeBackground: opts.removeBackground });
     // New pictures go in the middle of the chest (or upper back); they can be moved anywhere.
-    const box = chestBox(this.view);
+    const box = chestBox(this.garment, this.view);
     const fraction = opts.fraction ?? 0.7;
     const scale = Math.min((box.width * fraction) / source.width, (box.height * fraction) / source.height);
     const obj = new FabricImage(source, {
@@ -398,7 +489,7 @@ export class StudioEditor {
   async addText(text: string, color: string, name: string) {
     const font = defaultFont(text);
     await loadStudioFont(font);
-    const box = chestBox(this.view);
+    const box = chestBox(this.garment, this.view);
     const obj = new IText(text, {
       left: box.x + box.width / 2,
       top: box.y + box.height * 0.78,
@@ -603,6 +694,7 @@ export class StudioEditor {
     this.size = size;
     this.revision++;
     const scene = toTeeScene(saved, size);
+    this.applyGarment(garmentOf(scene));
     // Text in a picked font draws right only once that font has loaded.
     const fonts = new Set(STUDIO_VIEWS.flatMap((v) => scene.sides[v]?.objects ?? []).map((o) => fontOf(o.fontFamily)).filter((f): f is StudioFont => !!f));
     await Promise.all([...fonts].map(loadStudioFont));
@@ -650,7 +742,7 @@ export class StudioEditor {
     const out = this.art(view, width);
     if (!out) return null;
     if (outline && active && view === this.view && active.visible !== false) {
-      const k = width / viewLayout(view).width;
+      const k = width / viewLayout(this.garment, view).width;
       const ctx = out.getContext("2d")!;
       const pts = active.getCoords();
       ctx.save();
@@ -702,12 +794,56 @@ export class StudioEditor {
     if (done) this.commit();
   }
 
+  /** Put the selected layer on a named spot of the side being edited, sized to fit it. */
+  placeSelected(spot: Spot) {
+    this.settle();
+    const obj = this.canvas.getActiveObject();
+    if (!obj) return;
+    const box = spotBox(this.garment, this.view, spot);
+    const k = Math.min(box.width / obj.getScaledWidth(), box.height / obj.getScaledHeight());
+    obj.set({ scaleX: (obj.scaleX ?? 1) * k, scaleY: (obj.scaleY ?? 1) * k, angle: box.angle });
+    obj.setPositionByOrigin(new Point(box.x, box.y), "center", "center");
+    obj.setCoords();
+    this.canvas.requestRenderAll();
+    this.commit();
+  }
+
+  /** Mirror the selected picture left to right. */
+  flipSelected() {
+    this.settle();
+    const obj = this.canvas.getActiveObject();
+    if (!(obj instanceof FabricImage)) return;
+    obj.set({ flipX: !obj.flipX });
+    this.canvas.requestRenderAll();
+    this.commit();
+  }
+
+  /** Copy the selected layer: beside itself, or onto the same place of the other side. */
+  async copySelected(to: "same" | "other") {
+    this.settle();
+    const obj = this.canvas.getActiveObject() as Tagged | undefined;
+    if (!obj?.layerId) return;
+    const from = this.view;
+    const centre = obj.getCenterPoint();
+    const copy = (await obj.clone()) as Tagged;
+    if (this.disposed) return;
+    const target: StudioView = to === "same" ? from : from === "front" ? "back" : "front";
+    const a = chestBox(this.garment, from);
+    const b = chestBox(this.garment, target);
+    if (this.view !== target) this.switchTo(target);
+    const at = to === "same" ? new Point(centre.x + a.width * 0.12, centre.y + a.width * 0.12) : new Point(b.x + centre.x - a.x, b.y + centre.y - a.y);
+    copy.setPositionByOrigin(at, "center", "center");
+    if (copy instanceof IText) copy.objectCaching = TEXT_CACHING;
+    this.add(copy, obj.layerKind ?? "photo", obj.layerName ?? "");
+  }
+
   /** Grow or shrink the selected layer about its centre (buttons in the 3D view). */
   scaleSelected(factor: number) {
+    this.settle();
     const obj = this.canvas.getActiveObject();
     if (!obj) return;
     const centre = obj.getCenterPoint();
-    const l = viewLayout(this.view);
+    const l = viewLayout(this.garment, this.view);
     // Never bigger than the whole tee, never smaller than a few millimetres.
     const next = Math.min(Math.max((obj.scaleX ?? 1) * factor, 6 / obj.width), (l.width * 1.2) / obj.width);
     obj.set({ scaleX: next, scaleY: next * ((obj.scaleY ?? 1) / (obj.scaleX ?? 1)) });
@@ -719,6 +855,7 @@ export class StudioEditor {
 
   /** Turn the selected layer about its centre. */
   rotateSelected(degrees: number) {
+    this.settle();
     const obj = this.canvas.getActiveObject();
     if (!obj) return;
     obj.rotate((obj.angle ?? 0) + degrees);

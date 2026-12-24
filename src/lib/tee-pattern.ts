@@ -1,6 +1,8 @@
 /**
- * The Studio's whole-tee canvas, built from the 3D tee's own sewing pattern (tee-pattern-data.ts),
- * without the browser so it can be tested.
+ * The Studio's whole-garment canvas, without the browser so it can be tested. For the tee it is
+ * built from the 3D tee's own sewing pattern (tee-pattern-data.ts); for the hoodie from the garment
+ * seen flat from the front and the back (garments/hoodie-data.ts, see garments.ts). Every helper
+ * takes the garment.
  *
  * Each view (front, back) is the tee laid flat: that side's body piece and the matching half of
  * each sleeve, folded along the top of the sleeve. A design can go anywhere on it. When saved it
@@ -12,6 +14,9 @@
  * UNITS_PER_CLOTH per cloth unit, y down. A design unit becomes centimetres through the chosen
  * size's chest width (cmPerUnit), so the design sits in the same place on every size.
  */
+import type { Garment } from "./garments";
+import { HOODIE_PATTERN } from "./garments/hoodie-data";
+import { SWEATSHIRT_PATTERN } from "./garments/sweatshirt-data";
 import { sizeChart } from "./size-guide";
 import type { StudioSide } from "./studio";
 import { TEE_PATTERN } from "./tee-pattern-data";
@@ -167,17 +172,23 @@ export type PartLayout = {
   local: Pt[];
 };
 
+/** A plain piece drawn on the flat view (hood, hem band, cuffs): no print goes on it. */
+export type TrimLayout = { kind: "hood" | "band"; outline: Pt[] };
+
 export type ViewLayout = {
   view: StudioView;
   width: number;
   height: number;
   parts: PartLayout[];
+  /** Plain pieces: bands drawn under the editor, the hood over it (it lies on the back). */
+  trims: TrimLayout[];
+  /** The neckline drawn on the tee (empty where a hood covers it). */
   neck: Pt[];
   /** The body's side seams on this view, underarm to hem, as you look at it (left and right). */
   seams: { left: [Pt, Pt]; right: [Pt, Pt] };
 };
 
-function buildView(view: StudioView): ViewLayout {
+function buildTeeView(view: StudioView): ViewLayout {
   const body = flatPiece(view);
   const marks = bodyLandmarks(body.outline);
   const parts: PartLayout[] = [];
@@ -238,7 +249,62 @@ function buildView(view: StudioView): ViewLayout {
   const neck = neckline(body.outline, marks).map((q) => apply(shift, q));
   const at = (p: Pt) => apply(shift, p);
   const seams = { left: [at(marks.leftUnder), at(marks.leftHem)] as [Pt, Pt], right: [at(marks.rightUnder), at(marks.rightHem)] as [Pt, Pt] };
-  return { view, width: all.width + MARGIN * 2, height: all.height + MARGIN * 2, parts: shifted, neck, seams };
+  return { view, width: all.width + MARGIN * 2, height: all.height + MARGIN * 2, parts: shifted, trims: [], neck, seams };
+}
+
+type ProjectedPattern = {
+  span: number;
+  atlas: Record<StudioView, { u0: number; v0: number; mirror: number }>;
+  parts: Record<PrintPart, readonly (readonly [number, number])[]>;
+  trims: Record<StudioView, Partial<Record<"hood" | "band", readonly (readonly (readonly [number, number])[])[]>>>;
+};
+
+/**
+ * A garment seen flat from one side: its body and the two sleeve halves on that side, exactly where
+ * they show from there (no pieces to fold on). Each point's texture coordinates come straight from
+ * the projection, so the 3D garment takes the art from the side it faces.
+ */
+function buildProjectedView(data: ProjectedPattern, view: StudioView): ViewLayout {
+  const k = UNITS_PER_CLOTH;
+  const a = data.atlas[view];
+  // view (x right, y up, scene units) → design units (y down); and design units → texture.
+  const toFlat = (pts: readonly (readonly [number, number])[]) => pts.map(([x, y]) => ({ x: x * k, y: -y * k }));
+  const toTexture: Mat = [1 / (k * data.span), 0, 0, -1 / (k * data.span), a.u0, a.v0];
+  const bodyName: PrintPart = view;
+  const sleeves: PrintPart[] = view === "front" ? ["leftSleeve", "rightSleeve"] : ["leftSleeveBack", "rightSleeveBack"];
+  const body = toFlat(data.parts[bodyName]);
+  const marks = bodyLandmarks(body);
+  const parts: PartLayout[] = sleeves.map((part) => {
+    const outline = toFlat(data.parts[part]);
+    // A sleeve's anchor: its point nearest the body's shoulder point on that side.
+    const c = bounds(outline);
+    const shoulder = c.x + c.width / 2 > marks.neck.x ? marks.right : marks.left;
+    const anchor = outline.reduce((m, p) => (Math.hypot(p.x - shoulder.x, p.y - shoulder.y) < Math.hypot(m.x - shoulder.x, m.y - shoulder.y) ? p : m));
+    return { part, outline, piece: outline, toTexture, toLocal: translate(-anchor.x, -anchor.y), local: outline.map((p) => ({ x: p.x - anchor.x, y: p.y - anchor.y })) };
+  });
+  parts.push({
+    part: bodyName,
+    outline: body,
+    piece: body,
+    toTexture,
+    toLocal: translate(-marks.neck.x, -marks.neck.y),
+    local: body.map((p) => ({ x: p.x - marks.neck.x, y: p.y - marks.neck.y })),
+  });
+  const trims: TrimLayout[] = (["band", "hood"] as const).flatMap((kind) => (data.trims[view][kind] ?? []).map((l) => ({ kind, outline: toFlat(l) })));
+
+  const all = bounds([...parts.flatMap((p) => p.outline), ...trims.flatMap((t) => t.outline)]);
+  const shift = translate(MARGIN - all.x, MARGIN - all.y);
+  const back = invert(shift);
+  const at = (p: Pt) => apply(shift, p);
+  return {
+    view,
+    width: all.width + MARGIN * 2,
+    height: all.height + MARGIN * 2,
+    parts: parts.map((p) => ({ ...p, outline: p.outline.map(at), piece: p.piece.map(at), toTexture: compose(p.toTexture, back), toLocal: compose(p.toLocal, back) })),
+    trims: trims.map((t) => ({ ...t, outline: t.outline.map(at) })),
+    neck: [],
+    seams: { left: [at(marks.leftUnder), at(marks.leftHem)], right: [at(marks.rightUnder), at(marks.rightHem)] },
+  };
 }
 
 /** The run of the body outline from one shoulder point to the other across the neck. */
@@ -260,20 +326,30 @@ function neckline(outline: readonly Pt[], marks: { left: Pt; right: Pt }) {
   return len(forward) < len(backward) ? forward : backward;
 }
 
-const LAYOUTS: Record<StudioView, ViewLayout> = { front: buildView("front"), back: buildView("back") };
-
-export const viewLayout = (view: StudioView) => LAYOUTS[view];
-export const partLayout = (part: PrintPart) => LAYOUTS[partView(part)].parts.find((p) => p.part === part)!;
-
-/** The print part under a point of a view (sleeves lie over the body), or null off the tee. */
-export function partAt(view: StudioView, p: Pt): PrintPart | null {
-  return LAYOUTS[view].parts.find((part) => pointInPolygon(p, part.outline))?.part ?? null;
+const CACHE = new Map<Garment, Record<StudioView, ViewLayout>>();
+function layouts(g: Garment): Record<StudioView, ViewLayout> {
+  let l = CACHE.get(g);
+  if (!l) {
+    const data = (g === "hoodie" ? HOODIE_PATTERN : SWEATSHIRT_PATTERN) as unknown as ProjectedPattern;
+    const build = (view: StudioView) => (g === "tee" ? buildTeeView(view) : buildProjectedView(data, view));
+    l = { front: build("front"), back: build("back") };
+    CACHE.set(g, l);
+  }
+  return l;
 }
 
-/** The view point for a spot on the 3D tee's texture (u, v up), or null when it isn't on a printable piece. */
-export function fromTexture(uv: Pt): { view: StudioView; part: PrintPart; point: Pt } | null {
+export const viewLayout = (g: Garment, view: StudioView) => layouts(g)[view];
+export const partLayout = (g: Garment, part: PrintPart) => layouts(g)[partView(part)].parts.find((p) => p.part === part)!;
+
+/** The print part under a point of a view (sleeves lie over the body), or null off the garment. */
+export function partAt(g: Garment, view: StudioView, p: Pt): PrintPart | null {
+  return layouts(g)[view].parts.find((part) => pointInPolygon(p, part.outline))?.part ?? null;
+}
+
+/** The view point for a spot on the 3D garment's texture (u, v up), or null when it isn't on a printable piece. */
+export function fromTexture(g: Garment, uv: Pt): { view: StudioView; part: PrintPart; point: Pt } | null {
   for (const view of STUDIO_VIEWS) {
-    for (const part of LAYOUTS[view].parts) {
+    for (const part of layouts(g)[view].parts) {
       const point = apply(invert(part.toTexture), uv);
       if (pointInPolygon(point, part.outline)) return { view, part: part.part, point };
     }
@@ -301,15 +377,18 @@ export function segmentMap(p1: Pt, p2: Pt, q1: Pt, q2: Pt): Mat {
  */
 export type Wrap = { from: StudioView; to: StudioView; part: PrintPart; mat: Mat };
 
-function buildWraps(): Wrap[] {
+function buildWraps(g: Garment): Wrap[] {
   const out: Wrap[] = [];
-  const T = (part: PrintPart) => partLayout(part).toTexture;
-  for (const [front, back] of [["leftSleeve", "leftSleeveBack"], ["rightSleeve", "rightSleeveBack"]] as const) {
-    out.push({ from: "front", to: "back", part: back, mat: compose(invert(T(back)), T(front)) });
-    out.push({ from: "back", to: "front", part: front, mat: compose(invert(T(front)), T(back)) });
-  }
-  const f = LAYOUTS.front.seams;
-  const b = LAYOUTS.back.seams;
+  const T = (part: PrintPart) => partLayout(g, part).toTexture;
+  // Over the top of a tee sleeve the halves are one piece of fabric. (A projected garment's sleeve
+  // halves are drawn from two sides, so art doesn't carry over them.)
+  if (g === "tee")
+    for (const [front, back] of [["leftSleeve", "leftSleeveBack"], ["rightSleeve", "rightSleeveBack"]] as const) {
+      out.push({ from: "front", to: "back", part: back, mat: compose(invert(T(back)), T(front)) });
+      out.push({ from: "back", to: "front", part: front, mat: compose(invert(T(front)), T(back)) });
+    }
+  const f = layouts(g).front.seams;
+  const b = layouts(g).back.seams;
   // The wearer's left side: your right on the front, your left on the back (and the other way round).
   for (const [fs, bs] of [[f.right, b.left], [f.left, b.right]] as const) {
     out.push({ from: "front", to: "back", part: "back", mat: segmentMap(fs[0], fs[1], bs[0], bs[1]) });
@@ -318,19 +397,22 @@ function buildWraps(): Wrap[] {
   return out;
 }
 
-let WRAPS: Wrap[] | null = null;
+const WRAPS = new Map<Garment, Wrap[]>();
 /** Art from the other side that carries on onto this view. */
-export const wrapsInto = (view: StudioView) => (WRAPS ??= buildWraps()).filter((w) => w.to === view);
+export function wrapsInto(g: Garment, view: StudioView) {
+  if (!WRAPS.has(g)) WRAPS.set(g, buildWraps(g));
+  return WRAPS.get(g)!.filter((w) => w.to === view);
+}
 
 // ——— Sizes ———
 
 /** Width of the front body piece in design units: it matches the size chart's chest width. */
-export const BODY_WIDTH_UNITS = bounds(LAYOUTS.front.parts.find((p) => p.part === "front")!.outline).width;
+export const bodyWidthUnits = (g: Garment) => bounds(layouts(g).front.parts.find((p) => p.part === "front")!.outline).width;
 
-/** Centimetres per design unit on a size's tee (the size chart's chest width across the front). */
-export function cmPerUnit(size: string) {
+/** Centimetres per design unit on a size's garment (the size chart's chest width across the front). */
+export function cmPerUnit(g: Garment, size: string) {
   const row = sizeChart.find((r) => r.size === size) ?? sizeChart[Math.floor(sizeChart.length / 2)];
-  return row.chest / BODY_WIDTH_UNITS;
+  return row.chest / bodyWidthUnits(g);
 }
 
 /** A middle size used when none is chosen (and for designs from before sizes mattered). */
@@ -363,9 +445,9 @@ export function printDpiFor(widthCm: number, heightCm: number) {
 export const placementPx = (p: Placement) => ({ width: Math.max(1, Math.round((p.width / 2.54) * p.dpi)), height: Math.max(1, Math.round((p.height / 2.54) * p.dpi)) });
 
 /** Whether a placement lies on its part for a size (within a millimetre). */
-export function placementFits(part: PrintPart, size: string, p: Placement) {
-  const b = bounds(partLayout(part).local);
-  const k = cmPerUnit(size);
+export function placementFits(g: Garment, part: PrintPart, size: string, p: Placement) {
+  const b = bounds(partLayout(g, part).local);
+  const k = cmPerUnit(g, size);
   const slack = 0.1;
   return (
     p.width > 0 &&
@@ -381,14 +463,14 @@ export function placementFits(part: PrintPart, size: string, p: Placement) {
 
 
 /** Where the art for a part's print file comes from: view design units → print file pixels. */
-export function printTransform(part: PrintPart, p: Placement, size: string): Mat {
-  const k = cmPerUnit(size);
+export function printTransform(g: Garment, part: PrintPart, p: Placement, size: string): Mat {
+  const k = cmPerUnit(g, size);
   const pxPerUnit = (p.dpi / 2.54) * k;
-  return compose(scaleMat(pxPerUnit), compose(translate(-p.x / k, -p.y / k), partLayout(part).toLocal));
+  return compose(scaleMat(pxPerUnit), compose(translate(-p.x / k, -p.y / k), partLayout(g, part).toLocal));
 }
 
-/** View design units → pixels of a square texture `px` wide on the 3D tee. */
-export const textureTransform = (part: PrintPart, px: number): Mat => compose(scaleMat(px), partLayout(part).toTexture);
+/** View design units → pixels of a square texture `px` wide on the 3D garment. */
+export const textureTransform = (g: Garment, part: PrintPart, px: number): Mat => compose(scaleMat(px), partLayout(g, part).toTexture);
 
 export type Box = { x: number; y: number; width: number; height: number };
 
@@ -397,9 +479,9 @@ export type Box = { x: number; y: number; width: number; height: number };
  * (RGBA pixels, `unitsPerPx` design units per pixel). Returns each inked part's box in its own frame
  * (design units), a little padded and kept on the piece.
  */
-export function measureInk(view: StudioView, rgba: ArrayLike<number>, width: number, height: number, unitsPerPx: number): Partial<Record<PrintPart, Box>> {
+export function measureInk(g: Garment, view: StudioView, rgba: ArrayLike<number>, width: number, height: number, unitsPerPx: number): Partial<Record<PrintPart, Box>> {
   const found: Partial<Record<PrintPart, { x0: number; y0: number; x1: number; y1: number }>> = {};
-  const parts = LAYOUTS[view].parts;
+  const parts = layouts(g)[view].parts;
   const half = unitsPerPx / 2;
   for (let py = 0; py < height; py++) {
     for (let px = 0; px < width; px++) {
@@ -419,7 +501,7 @@ export function measureInk(view: StudioView, rgba: ArrayLike<number>, width: num
   }
   const out: Partial<Record<PrintPart, Box>> = {};
   for (const [part, b] of Object.entries(found) as [PrintPart, NonNullable<(typeof found)[PrintPart]>][]) {
-    const piece = bounds(partLayout(part).local);
+    const piece = bounds(partLayout(g, part).local);
     const x0 = Math.max(piece.x, b.x0 - unitsPerPx);
     const y0 = Math.max(piece.y, b.y0 - unitsPerPx);
     const x1 = Math.min(piece.x + piece.width, b.x1 + unitsPerPx);
@@ -430,8 +512,8 @@ export function measureInk(view: StudioView, rgba: ArrayLike<number>, width: num
 }
 
 /** A part's print placement for a size, from its inked box (design units in the part's frame). */
-export function placementFor(box: Box, size: string): Placement {
-  const k = cmPerUnit(size);
+export function placementFor(g: Garment, box: Box, size: string): Placement {
+  const k = cmPerUnit(g, size);
   const r = (n: number) => Math.round(n * 1000) / 1000;
   const width = r(box.width * k);
   const height = r(box.height * k);
@@ -439,16 +521,19 @@ export function placementFor(box: Box, size: string): Placement {
 }
 
 /** The print resolution of a picture drawn at `scale` (picture pixels per design unit) on a size's tee. */
-export function teeDpi(scale: number, size: string) {
-  return Math.round(2.54 / (scale * cmPerUnit(size)));
+export function teeDpi(g: Garment, scale: number, size: string) {
+  return Math.round(2.54 / (scale * cmPerUnit(g, size)));
 }
 
 /** The middle of the chest on a view, where new layers go: roughly the old 25 × 30 cm area. */
-export function chestBox(view: StudioView): Box {
-  const body = LAYOUTS[view].parts.find((p) => p.part === view)!;
+export function chestBox(g: Garment, view: StudioView): Box {
+  const body = layouts(g)[view].parts.find((p) => p.part === view)!;
   const b = bounds(body.piece);
   const neck = apply(invert(body.toLocal), { x: 0, y: 0 });
   const width = b.width * 0.62;
-  const top = view === "front" ? neck.y + 40 : b.y + b.height * 0.12;
+  // On the back, below a hood lying there.
+  const hood = layouts(g)[view].trims.filter((t) => t.kind === "hood").flatMap((t) => t.outline);
+  const below = hood.length ? Math.max(...hood.filter((p) => Math.abs(p.x - neck.x) < width / 2).map((p) => p.y)) + 16 : -Infinity;
+  const top = Math.max(view === "front" ? neck.y + 40 : b.y + b.height * 0.12, below);
   return { x: neck.x - width / 2, y: top, width, height: width * 1.2 };
 }

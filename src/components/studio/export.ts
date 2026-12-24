@@ -1,5 +1,6 @@
 import { FabricImage, IText, StaticCanvas, type TMat2D } from "fabric";
 import type { AssetType, DesignScene, SceneObject, SideScene } from "@/lib/design";
+import type { Garment } from "@/lib/garments";
 import { setPngDpi } from "@/lib/png";
 import {
   apply,
@@ -68,8 +69,8 @@ function render(canvas: StaticCanvas, width: number, height: number, m: Mat) {
  * The flat tee in its colour with the front's art (or the back's, when only the back prints), as a
  * small JPEG for the cart, the account page and the team.
  */
-async function drawPreview(view: StudioView, art: HTMLCanvasElement, teeColor: string): Promise<Blob> {
-  const l = viewLayout(view);
+async function drawPreview(g: Garment, view: StudioView, art: HTMLCanvasElement, teeColor: string): Promise<Blob> {
+  const l = viewLayout(g, view);
   const k = PREVIEW_WIDTH / l.width;
   const c = document.createElement("canvas");
   c.width = PREVIEW_WIDTH;
@@ -103,12 +104,12 @@ async function drawPreview(view: StudioView, art: HTMLCanvasElement, teeColor: s
  * less for very big prints, for the chosen tee size), the layer pictures, a preview and the scene
  * with picture references and print placements. Parts are drawn one at a time to keep memory down on phones.
  */
-export async function exportDesign(scenes: Record<StudioView, string>, teeColor: string, size: string): Promise<ExportedDesign> {
+export async function exportDesign(scenes: Record<StudioView, string>, teeColor: string, size: string, garment: Garment = "tee"): Promise<ExportedDesign> {
   const prints: ExportedDesign["prints"] = {};
   const placements: Partial<Record<PrintPart, Placement>> = {};
   const assets: ExportedDesign["assets"] = [];
   const assetIndex = new Map<HTMLImageElement | HTMLCanvasElement, number>();
-  const scene: DesignScene = { layout: "tee", sides: {}, prints: placements };
+  const scene: DesignScene = { layout: "tee", garment, sides: {}, prints: placements };
   let preview: { view: StudioView; art: HTMLCanvasElement } | null = null;
   // Each side's layers, ready to draw (both sides at once: art can carry on from one to the other).
   const canvases: Partial<Record<StudioView, StaticCanvas>> = {};
@@ -117,7 +118,7 @@ export async function exportDesign(scenes: Record<StudioView, string>, teeColor:
     for (const view of STUDIO_VIEWS) {
       const parsed = JSON.parse(scenes[view]) as SideScene;
       if (parsed.objects.length === 0) continue;
-      const l = viewLayout(view);
+      const l = viewLayout(garment, view);
       const canvas = new StaticCanvas(undefined, { width: l.width, height: l.height, enableRetinaScaling: false, renderOnAddRemove: false });
       canvases[view] = canvas;
       await canvas.loadFromJSON(scenes[view]);
@@ -160,36 +161,36 @@ export async function exportDesign(scenes: Record<StudioView, string>, teeColor:
     };
 
     for (const view of STUDIO_VIEWS) {
-      const l = viewLayout(view);
+      const l = viewLayout(garment, view);
       const small = 1 / INK_UNITS_PER_PX;
       const sw = Math.ceil(l.width * small);
       const sh = Math.ceil(l.height * small);
       // Art from the other side that carries on onto this one (over a sleeve, round a side seam), if any.
-      const wraps = wrapsInto(view).filter((w) => {
+      const wraps = wrapsInto(garment, view).filter((w) => {
         if (!visible(w.from)) return false;
         const c = blank(sw, sh);
-        composeSide(c.getContext("2d")!, view, [small, 0, 0, small, 0, 0], draw, { own: false, wraps: [w] });
+        composeSide(garment, c.getContext("2d")!, view, [small, 0, 0, small, 0, 0], draw, { own: false, wraps: [w] });
         return hasInk(c);
       });
       if (!visible(view) && wraps.length === 0) continue;
 
       // Where the ink is, part by part.
       const inkEl = blank(sw, sh);
-      composeSide(inkEl.getContext("2d")!, view, [small, 0, 0, small, 0, 0], draw, { own: visible(view), wraps });
-      const ink = measureInk(view, inkEl.getContext("2d")!.getImageData(0, 0, sw, sh).data, sw, sh, l.width / sw);
+      composeSide(garment, inkEl.getContext("2d")!, view, [small, 0, 0, small, 0, 0], draw, { own: visible(view), wraps });
+      const ink = measureInk(garment, view, inkEl.getContext("2d")!.getImageData(0, 0, sw, sh).data, sw, sh, l.width / sw);
 
       for (const part of l.parts.map((p) => p.part)) {
         const box = ink[part];
         if (!box) continue;
-        const placement = placementFor(box, size);
+        const placement = placementFor(garment, box, size);
         const px = placementPx(placement);
-        const m = printTransform(part, placement, size);
+        const m = printTransform(garment, part, placement, size);
         // Usually just this side's layers, drawn straight into the print; with art carried on from the other side, both.
         let el: HTMLCanvasElement;
         if (wraps.length === 0) el = render(canvases[view]!, px.width, px.height, m);
         else {
           el = blank(px.width, px.height);
-          composeSide(el.getContext("2d")!, view, m, draw, { own: visible(view), wraps });
+          composeSide(garment, el.getContext("2d")!, view, m, draw, { own: visible(view), wraps });
         }
         // Only what is on the fabric piece prints.
         const ctx = el.getContext("2d")!;
@@ -209,7 +210,7 @@ export async function exportDesign(scenes: Record<StudioView, string>, teeColor:
       if (!preview) {
         const k = PREVIEW_WIDTH / l.width;
         const art = blank(PREVIEW_WIDTH, Math.round(l.height * k));
-        composeSide(art.getContext("2d")!, view, [k, 0, 0, k, 0, 0], draw, { own: visible(view), wraps });
+        composeSide(garment, art.getContext("2d")!, view, [k, 0, 0, k, 0, 0], draw, { own: visible(view), wraps });
         preview = { view, art };
       }
     }
@@ -218,5 +219,5 @@ export async function exportDesign(scenes: Record<StudioView, string>, teeColor:
   }
 
   if (Object.keys(prints).length === 0 || !preview) throw new Error("Nothing to print");
-  return { prints, assets, preview: await drawPreview(preview.view, preview.art, teeColor), scene };
+  return { prints, assets, preview: await drawPreview(garment, preview.view, preview.art, teeColor), scene };
 }

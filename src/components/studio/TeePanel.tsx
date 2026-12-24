@@ -3,6 +3,7 @@
 import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useId, useState } from "react";
 import { cn } from "@/lib/cn";
+import { GARMENTS, type Garment } from "@/lib/garments";
 import { AGE_SIZES, colorToken, sizeLabel, TEE_COLORS, type TeeColor } from "@/lib/products";
 import { STICKERS, TEXT_COLORS } from "@/lib/studio";
 import { fontStack, STUDIO_FONTS } from "@/lib/studio-fonts";
@@ -10,6 +11,8 @@ import type { EditorState, Layer } from "./editor";
 import { loadAllStudioFonts } from "./fonts";
 
 type Props = {
+  garment: Garment;
+  onGarment: (g: Garment) => void;
   color: TeeColor;
   size: string;
   state: EditorState;
@@ -34,6 +37,27 @@ type Props = {
 const pill = "rounded-full border-2 px-3 py-1 text-sm font-bold transition-transform duration-200 ease-bouncy hover:-translate-y-0.5 active:scale-90";
 const iconButton = "flex size-7 items-center justify-center rounded-full text-sm hover:bg-mist disabled:opacity-30";
 
+/** Little drawings for the garment buttons. */
+function GarmentIcon({ garment }: { garment: Garment }) {
+  return (
+    <svg viewBox="0 0 28 24" className="h-4 w-5 shrink-0" aria-hidden="true">
+      {garment === "tee" ? (
+        <path d="M9 3l2-1q3 3 6 0l2 1 7 4-3 5-3-1.5V22H9V10.5L6 12 3 7z" fill="currentColor" fillOpacity="0.15" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
+      ) : garment === "sweatshirt" ? (
+        <>
+          <path d="M9 3l2-1q3 2.5 6 0l2 1 5 4 2 12h-3.5L20 10v10H8V10l-2.5 9H2L4 7z" fill="currentColor" fillOpacity="0.15" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
+          <path d="M8 20h12M2.5 18.5h3M22.5 18.5h3" stroke="currentColor" strokeWidth="1.5" />
+        </>
+      ) : (
+        <>
+          <path d="M9 5l2-1q3 2 6 0l2 1 5 4 2 12h-3.5L20 12v10H8V12l-2.5 9H2L4 9z" fill="currentColor" fillOpacity="0.15" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
+          <path d="M10.5 5Q10 1 14 1t3.5 4q-1.5 3-3.5 3t-3.5-3z" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
+        </>
+      )}
+    </svg>
+  );
+}
+
 export function TeePanel(p: Props) {
   const t = useTranslations("studio.tee");
   const tc = useTranslations("product.colors");
@@ -46,7 +70,25 @@ export function TeePanel(p: Props) {
 
   return (
     <div className="flex flex-col gap-5">
-      <h2 className="font-display text-2xl font-bold">{t("title")}</h2>
+      <h2 className="font-display text-2xl font-bold">{t(`title.${p.garment}`)}</h2>
+
+      <fieldset>
+        <legend className="mb-2 text-sm font-bold">{t("garment")}</legend>
+        <div className="flex flex-wrap gap-2">
+          {GARMENTS.map((g) => (
+            <button
+              key={g}
+              type="button"
+              aria-pressed={p.garment === g}
+              onClick={() => p.onGarment(g)}
+              className={cn(pill, "inline-flex items-center gap-1.5", p.garment === g ? "border-ink bg-ink text-paper" : "border-line bg-paper")}
+            >
+              <GarmentIcon garment={g} />
+              {t(`garments.${g}`)}
+            </button>
+          ))}
+        </div>
+      </fieldset>
 
       <fieldset>
         <legend className="mb-2 text-sm font-bold">

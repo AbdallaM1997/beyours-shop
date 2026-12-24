@@ -13,15 +13,22 @@
     "cart": "Cart",
     "switchLocale": "عربي",
     "menu": "Menu",
-    "closeMenu": "Close menu"
+    "closeMenu": "Close menu",
+    "beShop": "Be Shop",
+    "ideas": "Unique ideas",
+    "experience": "Real experience",
+    "about": "About us"
   },
   "home": {
-    "tag": "BE DIFFERENT",
-    "title": "Wear your own idea.",
-    "subtitle": "Bold tees for kids aged 2–14. Pick one you love, or design your own with our AI studio in two minutes.",
+    "banner": {
+      "line1": "Let them wear",
+      "line2": "who they are",
+      "lead": "Their name, their look, their favourite game, everything they love… on a tee <b>made just for them</b>.",
+      "cta": "Try it now",
+      "bubble": "That's me!",
+      "kidAlt": "A smiling boy opens his jacket to show his tee: his name, Mazen, and a cartoon of him dunking a basketball"
+    },
     "shopCta": "Shop the drop",
-    "studioCta": "Design your tee",
-    "promptBubble": "“a dinosaur playing football”",
     "categories": {
       "boys": "Boys",
       "girls": "Girls",
@@ -37,10 +44,13 @@
     "steps": {
       "s1Title": "Upload or imagine",
       "s1Body": "Add a photo, or type an idea like “astronaut cat”.",
+      "s1Alt": "The Studio's upload screen: drag your photo here or upload it from your device",
       "s2Title": "AI draws it",
       "s2Body": "Our AI turns it into a bold sticker-style print. Tweak it until it’s perfect.",
+      "s2Alt": "The Studio drawing the idea: a white tee with the name Mazen and a cartoon boy dunking a basketball",
       "s3Title": "We print & deliver",
-      "s3Body": "We check every design, print it, and ship it to your door. Cash on delivery available."
+      "s3Body": "We check every design, print it, and ship it to your door. Cash on delivery available.",
+      "s3Alt": "A hand passing a purple BeYours box at the front door"
     },
     "startDesigning": "Start designing"
   },
@@ -143,7 +153,6 @@
       "checked": "Every design is checked by our team before printing",
       "empty": "Add text, a sticker or a photo, or let the AI draw something.",
       "editor": "Design editor: {side}",
-      "lighting": "Lighting",
       "three": {
         "sticker": "3D preview · drag to spin",
         "label": "3D preview of your tee. Drag to turn it, or use the buttons below.",
@@ -155,7 +164,7 @@
         "reset": "Reset view",
         "loading": "Loading 3D…",
         "unavailable": "3D isn't available on this device. The 2D view shows exactly what we print.",
-        "credit": "3D tee: <model>“{title}”</model> by <who>{author}</who>, <license>CC BY 4.0</license>",
+        "credit": "3D model: <model>“{title}”</model> by <who>{author}</who>, <license>CC BY 4.0</license>",
         "front": "Front",
         "threeQuarterLeft": "¾ Left",
         "side": "Side",
@@ -168,8 +177,6 @@
         "turnRight": "Turn right",
         "removeLayer": "Remove it",
         "done": "Done",
-        "open": "Open the 3D tee big",
-        "close": "Close",
         "sides": "Turn the 3D tee to"
       },
       "leftSleeve": "Left sleeve",
@@ -177,12 +184,65 @@
       "editing": "Editing the {side} of the tee",
       "sides": "Side of the tee",
       "anywhere": "Put things anywhere on the tee, sleeves too. Anything off the tee is trimmed.",
-      "views": "Preview",
-      "view2d": "2D",
-      "view3d": "3D"
+      "flatOpen": "2D flat view",
+      "flatLabel": "Flat (2D) editor of your tee",
+      "flatClose": "Close the flat view",
+      "flatHint": "Move it here and watch it change on the 3D above.",
+      "knit": "Knit it",
+      "picture": "Picture",
+      "scene": {
+        "open": "Scene",
+        "title": "3D photo set",
+        "light": "Light:",
+        "wall": "Wall:",
+        "lights": {
+          "studio": "Studio",
+          "sun": "Sun",
+          "window": "Window",
+          "blinds": "Blinds",
+          "leaves": "Leaves"
+        },
+        "walls": {
+          "plain": "Plain",
+          "sand": "Sand",
+          "sage": "Sage green",
+          "sky": "Sky blue",
+          "pink": "Pink",
+          "yellow": "Yellow",
+          "violet": "Violet",
+          "night": "Night"
+        }
+      },
+      "place": {
+        "title": "Put it on",
+        "size": "{width} × {height} cm",
+        "spots": {
+          "chest": "Chest",
+          "logo": "Left chest",
+          "full": "Big",
+          "bottom": "Bottom",
+          "nape": "Under the neck",
+          "leftSleeve": "Left sleeve",
+          "rightSleeve": "Right sleeve"
+        },
+        "flip": "Flip",
+        "copy": "Copy",
+        "copyBack": "Copy to the back",
+        "copyFront": "Copy to the front"
+      }
     },
     "tee": {
-      "title": "Your tee",
+      "title": {
+        "tee": "Your tee",
+        "hoodie": "Your hoodie",
+        "sweatshirt": "Your sweatshirt"
+      },
+      "garment": "Make it on:",
+      "garments": {
+        "tee": "Tee",
+        "hoodie": "Hoodie",
+        "sweatshirt": "Sweatshirt"
+      },
       "color": "Color:",
       "size": "Size:",
       "layers": "Layers",
@@ -263,7 +323,8 @@
     "cards": "Visa / Mastercard",
     "wallets": "Mobile wallets",
     "privacy": "Privacy policy",
-    "terms": "Terms of sale"
+    "terms": "Terms of sale",
+    "brand": "BeYours"
   },
   "shop": {
     "title": "Shop",
@@ -665,5 +726,183 @@
         }
       ]
     }
+  },
+  "ideas": {
+    "title": "How to get unique ideas",
+    "lead": "Not sure what to print? Let your kid pick — we'll help with ideas that make you both smile.",
+    "machine": {
+      "title": "The idea machine",
+      "hint": "Press the button for a brand-new idea every time!",
+      "shuffle": "New idea",
+      "use": "Use this idea",
+      "nameLabel": "Your kid's name (optional)",
+      "namePlaceholder": "e.g. Mazen",
+      "withName": ", with the name “{name}”",
+      "who": [
+        "A cat",
+        "A dinosaur",
+        "A robot",
+        "An octopus",
+        "A penguin",
+        "A little lion",
+        "A unicorn",
+        "An elephant"
+      ],
+      "what": [
+        "playing football",
+        "flying a rocket",
+        "eating ice cream",
+        "playing the guitar",
+        "skateboarding",
+        "dancing",
+        "shooting hoops",
+        "painting a rainbow"
+      ],
+      "where": [
+        "on the moon",
+        "under the sea",
+        "by the pyramids",
+        "above the clouds",
+        "in the jungle",
+        "at school",
+        "on the beach",
+        "among the stars"
+      ]
+    },
+    "sourcesTitle": "Where do great ideas come from?",
+    "try": "Try it",
+    "sources": [
+      {
+        "title": "Their name + favourite thing",
+        "body": "Their name and the thing they love most: football, cars, dinosaurs.",
+        "idea": "A boy playing football, with the name “Youssef”"
+      },
+      {
+        "title": "Their pet as a superhero",
+        "body": "Their cat or dog in a cape and mask — the hero of the house!",
+        "idea": "An orange cat superhero with a red cape"
+      },
+      {
+        "title": "What they want to be",
+        "body": "Doctor, astronaut, pilot, chef… let them wear the dream.",
+        "idea": "A girl astronaut waving from her rocket"
+      },
+      {
+        "title": "Their own drawing",
+        "body": "Snap their drawing and upload it: the best print is the one they drew."
+      },
+      {
+        "title": "Them, as a cartoon",
+        "body": "Upload their photo and we'll turn it into a cartoon of them."
+      },
+      {
+        "title": "A family joke",
+        "body": "A word they always say or a nickname they love: “King of football”, “Princess of the house”.",
+        "idea": "A gold crown with the words “King of the house”"
+      }
+    ],
+    "tipsTitle": "3 tips for a great print",
+    "tips": [
+      "Keep it simple: one big thing beats lots of small ones.",
+      "Add their name: kids light up when they see it on their tee.",
+      "Go bold: bright colours print best."
+    ],
+    "note": "Note: we only draw original ideas, so no famous cartoon characters or brands.",
+    "cta": "Let's design"
+  },
+  "experience": {
+    "title": "See a real experience",
+    "lead": "From an idea in your kid's head to a tee at your door: here's exactly what happens, step by step.",
+    "steps": [
+      {
+        "title": "You pick the idea",
+        "body": "Upload a photo, type an idea, or let your kid pick one from the idea machine.",
+        "chip": "1 minute"
+      },
+      {
+        "title": "AI draws it",
+        "body": "In seconds you get 4 drawings to pick from, and you can ask for changes until you love it.",
+        "chip": "Seconds"
+      },
+      {
+        "title": "See it on the tee in 3D",
+        "body": "Spin the tee, move and resize the art, pick the colour and size.",
+        "chip": "Take your time"
+      },
+      {
+        "title": "Our team checks it",
+        "body": "Before printing, someone on our team looks at every design so it comes out right.",
+        "chip": "Before printing"
+      },
+      {
+        "title": "It arrives at your door",
+        "body": "We print it and pack it in a BeYours box. Cash on delivery is available.",
+        "chip": "To your door"
+      }
+    ],
+    "resultTitle": "The result?",
+    "resultBody": "A smile like this!",
+    "mumsTitle": "What mums ask",
+    "mums": [
+      {
+        "q": "Do I need to know how to draw?",
+        "a": "Not at all! You describe the idea in your own words and the AI draws it."
+      },
+      {
+        "q": "Is my kid's photo safe?",
+        "a": "Yes. Photos are stored privately, only our team can see them, and they're deleted after 30 days if no order uses them."
+      },
+      {
+        "q": "What if the design isn't right?",
+        "a": "Our team checks every design before printing, and if something needs changing we'll contact you first."
+      }
+    ],
+    "cta": "Try it yourself",
+    "stepAlt": [
+      "The Studio's upload screen",
+      "The Studio drawing the idea on a white tee",
+      "",
+      "",
+      "A purple BeYours box at the front door"
+    ]
+  },
+  "about": {
+    "title": "About us",
+    "lead": "We're BeYours: an Egyptian kids' clothing brand for ages 2–14 that believes every kid is different and deserves a tee that's just like them.",
+    "storyTitle": "Our story",
+    "story": [
+      "Our name says it: be yours. Kids' imagination has no limits, so why should they wear the same prints you see everywhere?",
+      "So we made a place where the kid is the designer: they share the idea, AI draws it, and we print and deliver it. We also have a collection of ready-made tees in bold colours."
+    ],
+    "promiseTitle": "Our promise",
+    "promises": [
+      {
+        "title": "Made in Egypt",
+        "body": "We design and print right here in Egypt."
+      },
+      {
+        "title": "Original ideas",
+        "body": "We draw your kid's own ideas, not copied characters."
+      },
+      {
+        "title": "Eyes on every design",
+        "body": "Every custom design is checked by our team before it's printed."
+      },
+      {
+        "title": "Their photos stay safe",
+        "body": "Kids' photos are private and deleted after 30 days if no order uses them."
+      },
+      {
+        "title": "Pay your way",
+        "body": "Cash on delivery, or by card and mobile wallet."
+      },
+      {
+        "title": "Sizes 2 to 14",
+        "body": "From little ones to big kids."
+      }
+    ],
+    "ctaTitle": "Let's make something just like them",
+    "ctaStudio": "Start designing",
+    "ctaShop": "Shop Be Shop"
   }
 }

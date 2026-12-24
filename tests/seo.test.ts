@@ -26,7 +26,7 @@ describe("language alternates", () => {
 describe("sitemap", () => {
   it("lists every public page and product in both languages", () => {
     const entries = sitemapEntries(BASE, ["thunder-kid-tee"]);
-    expect(entries).toHaveLength((6 + 1) * 2);
+    expect(entries).toHaveLength((9 + 1) * 2);
     expect(entries[0]).toMatchObject({ url: `${BASE}/ar`, priority: 1, changeFrequency: "daily" });
     const product = entries.filter((e) => e.url.includes("/product/"));
     expect(product.map((e) => e.url)).toEqual([`${BASE}/ar/product/thunder-kid-tee`, `${BASE}/en/product/thunder-kid-tee`]);
@@ -36,7 +36,7 @@ describe("sitemap", () => {
 
   it("adds approved extra pages at low priority", () => {
     const entries = sitemapEntries(BASE, [], ["/privacy", "/terms"]);
-    expect(entries).toHaveLength((6 + 2) * 2);
+    expect(entries).toHaveLength((9 + 2) * 2);
     expect(entries.find((e) => e.url === `${BASE}/en/terms`)).toMatchObject({ priority: 0.2, changeFrequency: "monthly" });
   });
 

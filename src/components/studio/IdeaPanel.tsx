@@ -1,13 +1,14 @@
 "use client";
 
 import { useLocale, useTranslations } from "next-intl";
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/cn";
 import { formatNumber } from "@/lib/price";
 import type { StudioStyle } from "@/server/ai/guard";
 
-export type IdeaTab = "upload" | "cartoon" | "imagine";
+export type { IdeaTab } from "@/lib/studio";
+import { STUDIO_IDEA_KEY, type IdeaTab } from "@/lib/studio";
 export const STYLES: StudioStyle[] = ["sticker", "cartoon", "pixel", "watercolor"];
 const MAX_PROMPT = 200;
 
@@ -26,6 +27,8 @@ type Props = {
   onGenerate: (input: { tab: "cartoon" | "imagine"; prompt: string; style: StudioStyle }) => void;
   onPick: (option: Option) => void;
   onChangeImage: (instruction: string) => void;
+  /** The tab shown first. */
+  startTab?: IdeaTab;
 };
 
 const chip = "rounded-full border-2 px-3 py-1 text-sm font-bold transition-colors";
@@ -34,7 +37,7 @@ export function IdeaPanel(p: Props) {
   const t = useTranslations("studio");
   const locale = useLocale();
   const num = (n: number) => formatNumber(n, locale);
-  const [tab, setTab] = useState<IdeaTab>("imagine");
+  const [tab, setTab] = useState<IdeaTab>(p.startTab ?? "imagine");
   const [prompt, setPrompt] = useState("");
   const [extra, setExtra] = useState("");
   const [style, setStyle] = useState<StudioStyle>("sticker");
@@ -42,6 +45,20 @@ export function IdeaPanel(p: Props) {
   const fileId = useId();
   const promptId = useId();
   const changeId = useId();
+
+  // An idea picked on the Ideas page waits in sessionStorage (STUDIO_IDEA_KEY): fill it in once.
+  useEffect(() => {
+    let idea: string | null = null;
+    try {
+      idea = sessionStorage.getItem(STUDIO_IDEA_KEY);
+      sessionStorage.removeItem(STUDIO_IDEA_KEY);
+    } catch {
+      return;
+    }
+    if (!idea?.trim()) return;
+    setPrompt(idea.trim().slice(0, MAX_PROMPT));
+    setTab("imagine");
+  }, []);
 
   const ai = tab !== "upload";
   const canGenerate = p.aiAvailable && !p.busy && (p.remaining ?? 0) > 0 && (tab === "imagine" ? prompt.trim().length > 0 : !!p.photo);

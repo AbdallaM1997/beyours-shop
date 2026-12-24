@@ -125,6 +125,14 @@ describe("priceOrder with custom designs", () => {
     expect(priceOrder([{ variantId: V1, qty: 1, designId: D1 }], [variant(V1)], 0, custom({ [D1]: pinkFront }))).toMatchObject({ error: "unavailable" });
   });
 
+  it("prints a design only on its own garment's blank", () => {
+    const hoodie = blank({ product: { ...blank().product, name_en: "Custom hoodie", blank_garment: "hoodie" } });
+    const off = { ok: false, error: "unavailable", variantId: BLANK };
+    expect(priceOrder([{ variantId: BLANK, qty: 1, designId: D1 }], [hoodie], 0, custom({ [D1]: pinkFront }))).toEqual(off);
+    expect(priceOrder([{ variantId: BLANK, qty: 1, designId: D1 }], [blank()], 0, custom({ [D1]: { ...pinkFront, garment: "hoodie" } }))).toEqual(off);
+    expect(priceOrder([{ variantId: BLANK, qty: 1, designId: D1 }], [hoodie], 0, custom({ [D1]: { ...pinkFront, garment: "hoodie" } }))).toMatchObject({ ok: true });
+  });
+
   it("keeps two designs on the same blank as separate lines", () => {
     expect(mergeItems([{ variantId: BLANK, qty: 1, designId: D1 }, { variantId: BLANK, qty: 1, designId: D2 }, { variantId: BLANK, qty: 2, designId: D1 }])).toEqual([
       { variantId: BLANK, qty: 3, designId: D1 },

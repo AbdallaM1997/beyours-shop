@@ -5,16 +5,19 @@ import { useLocale, useTranslations } from "next-intl";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/cn";
 import { formatNumber } from "@/lib/price";
-import { chestBox, STUDIO_VIEWS, viewLayout, type Pt, type StudioView } from "@/lib/tee-pattern";
+import type { Garment } from "@/lib/garments";
+import { chestBox, STUDIO_VIEWS, viewLayout, type Pt, type StudioView, type ViewLayout } from "@/lib/tee-pattern";
+import { hasWall, START_SCENE, type StudioScene } from "@/lib/studio-scene";
 import { reducedMotion } from "@/components/motion/effects";
 import type { EditorState, StudioEditor } from "./editor";
 import { ModelCredit } from "./ModelCredit";
-import type { Lighting } from "./TeeScene";
+import { PlaceBar } from "./PlaceBar";
+import { ScenePanel } from "./ScenePanel";
 
 function Loading3D() {
   const t = useTranslations("studio.canvas.three");
   return (
-    <p role="status" className="grid aspect-[400/420] w-full max-w-[520px] animate-pulse place-items-center font-bold text-muted">
+    <p role="status" className={cn(BOX_START, "grid w-full animate-pulse place-items-center font-bold text-muted")}>
       {t("loading")}
     </p>
   );
@@ -22,6 +25,12 @@ function Loading3D() {
 
 // three.js is big: it loads only when someone opens the 3D view.
 const Tee3D = dynamic(() => import("./Tee3D"), { ssr: false, loading: Loading3D });
+
+/** The 3D box: a big picture on its own; shorter with the flat editor below, so both fit the screen. */
+const BOX_BIG = "aspect-[400/420] sm:aspect-[620/560]";
+const BOX_COMPACT = "h-[clamp(240px,40svh,440px)]";
+/** Before the browser says how wide the screen is: the flat editor starts open on computers only. */
+const BOX_START = "aspect-[400/420] sm:aspect-[620/560] lg:aspect-auto lg:h-[clamp(240px,40svh,440px)]";
 
 type Props = {
   color: string;
@@ -34,19 +43,41 @@ const toolButton = "rounded-full px-3 py-1.5 text-sm font-bold transition-transf
 
 const points = (pts: readonly Pt[]) => pts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
 
-/** The tee laid flat (front or back), drawn from the 3D tee's sewing pattern so 2D, 3D and print agree. */
-function FlatTee({ view, color }: { view: StudioView; color: string }) {
-  const l = viewLayout(view);
+/** The ribbed bands (hem, cuffs) or the hood of a flat garment, with a few rib lines. */
+function Trims({ l, kind, color }: { l: ViewLayout; kind: "band" | "hood"; color: string }) {
+  return l.trims
+    .filter((t) => t.kind === kind)
+    .map((t, i) => <polygon key={`${kind}${i}`} points={points(t.outline)} fill={color} stroke="#000" strokeWidth={6} strokeLinejoin="round" />);
+}
+
+/**
+ * The garment laid flat (front or back), drawn from the 3D garment so 2D, 3D and print agree: the
+ * tee's sewing pattern, or the hoodie as seen from that side.
+ */
+function FlatTee({ garment, view, color }: { garment: Garment; view: StudioView; color: string }) {
+  const l = viewLayout(garment, view);
   // The body first, so the sleeves' seams draw over it.
   const parts = [...l.parts].reverse();
   return (
     <svg viewBox={`0 0 ${l.width.toFixed(1)} ${l.height.toFixed(1)}`} className="w-full drop-shadow-[6px_6px_0_rgba(0,0,0,0.12)]" aria-hidden="true">
+      <Trims l={l} kind="band" color={color} />
       {parts.map((p) => (
         <polygon key={p.part} points={points(p.outline)} fill={color} stroke="#000" strokeWidth={6} strokeLinejoin="round" />
       ))}
       {/* The collar rib along the neckline. */}
-      <polyline points={points(l.neck)} fill="none" stroke="#000" strokeWidth={6} strokeLinejoin="round" />
-      <polyline points={points(l.neck.map((p) => ({ x: p.x, y: p.y + 14 })))} fill="none" stroke="#000" strokeOpacity={0.35} strokeWidth={3} strokeLinejoin="round" />
+      {l.neck.length > 0 && <polyline points={points(l.neck)} fill="none" stroke="#000" strokeWidth={6} strokeLinejoin="round" />}
+      {l.neck.length > 0 && <polyline points={points(l.neck.map((p) => ({ x: p.x, y: p.y + 14 })))} fill="none" stroke="#000" strokeOpacity={0.35} strokeWidth={3} strokeLinejoin="round" />}
+    </svg>
+  );
+}
+
+/** The hood lies over the garment (on the back, and round the neck in front): drawn over the editor. */
+function FlatHood({ garment, view, color }: { garment: Garment; view: StudioView; color: string }) {
+  const l = viewLayout(garment, view);
+  if (!l.trims.some((t) => t.kind === "hood")) return null;
+  return (
+    <svg viewBox={`0 0 ${l.width.toFixed(1)} ${l.height.toFixed(1)}`} className="pointer-events-none absolute inset-0 size-full" aria-hidden="true">
+      <Trims l={l} kind="hood" color={color} />
     </svg>
   );
 }
@@ -62,22 +93,20 @@ function SideIcon({ view }: { view: StudioView }) {
 }
 
 /** Where the "add something" hint goes on a side: over the chest, as CSS percentages. */
-function hintStyle(view: StudioView) {
-  const l = viewLayout(view);
-  const b = chestBox(view);
+function hintStyle(garment: Garment, view: StudioView) {
+  const l = viewLayout(garment, view);
+  const b = chestBox(garment, view);
   const pct = (v: number, of: number) => `${((v / of) * 100).toFixed(2)}%`;
   return { left: pct(b.x, l.width), top: pct(b.y, l.height), width: pct(b.width, l.width), height: pct(b.height * 0.6, l.height) };
 }
 
-/** Computers: the 3D tee beside the flat editor, the same size. Narrower screens switch with a 2D / 3D button. */
-const WIDE = "(min-width: 1280px)";
-
 /**
- * The tee laid flat with the editor over all of it, the Front / Back switch and the toolbar above
- * it (Figma frame 03, centre), with the live 3D tee (frame 03b): beside it at the same size on
- * computers, or in its place on phones (2D / 3D button), and big over the page when opened. There are no print-area
- * boxes: layers go anywhere on the tee, sleeves included, and anything off the tee is trimmed. Each
- * side has its own canvas; only the one being edited shows.
+ * The live 3D tee (frame 03b) is the main view, with the toolbar above it. Under it is the flat
+ * editor: the garment laid flat, front and back side by side (one at a time on phones), so every
+ * move shows on the 3D garment at once. The "2D flat view" button shows or hides it (open to start
+ * with on computers); without it the 3D takes the whole stage. It stays mounted while hidden: it
+ * draws the 3D garment's prints. There are no print-area boxes: layers go anywhere on the tee, sleeves included,
+ * and anything off the tee is trimmed. Each side has its own canvas.
  */
 export function StudioStage({ color, state, onReady, onChange }: Props) {
   const t = useTranslations("studio.canvas");
@@ -90,16 +119,33 @@ export function StudioStage({ color, state, onReady, onChange }: Props) {
   const editor = useRef<StudioEditor | null>(null);
   const changeRef = useRef(onChange);
   changeRef.current = onChange;
-  const [lighting, setLighting] = useState<Lighting>("studio");
-  const [wide, setWide] = useState(false);
-  const [big, setBig] = useState(false);
-  // Phones and small screens: which one shows.
-  const [phoneView, setPhoneView] = useState<"2d" | "3d">("2d");
-  const phone3d = !wide && phoneView === "3d";
-  // three.js is big: the 3D tee loads once the editor is ready and the browser has a moment.
+  const [scene, setScene] = useState<StudioScene>(START_SCENE);
+  const [sceneOpen, setSceneOpen] = useState(false);
+  const [knitRun, setKnitRun] = useState(0);
+  const camera = useRef<(() => Promise<Blob | null>) | null>(null);
+  const [shooting, setShooting] = useState(false);
+  // The flat (2D) editor under the 3D garment. Null until the browser says how wide the screen is.
+  const [flatOpen, setFlatOpen] = useState<boolean | null>(null);
+  useEffect(() => setFlatOpen(window.matchMedia("(min-width: 1024px)").matches), []);
+  // three.js is big: the 3D tee loads once the editor is ready.
   const [show3d, setShow3d] = useState(false);
-  const closeBig = useRef<HTMLButtonElement>(null);
+  const openFlat = useRef<HTMLButtonElement>(null);
   const getEditor = useCallback(() => editor.current, []);
+  const onCamera = useCallback((take: (() => Promise<Blob | null>) | null) => void (camera.current = take), []);
+
+  async function takePicture() {
+    setShooting(true);
+    try {
+      const blob = await camera.current?.();
+      if (!blob) return;
+      const url = URL.createObjectURL(blob);
+      const a = Object.assign(document.createElement("a"), { href: url, download: `beyours-${state.garment}.png` });
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    } finally {
+      setShooting(false);
+    }
+  }
 
   // Fabric is big, so the editor code downloads after the page shows: the panels, toolbar and tee
   // render on the server and the canvases come alive when the code arrives.
@@ -152,7 +198,8 @@ export function StudioStage({ color, state, onReady, onChange }: Props) {
       firstSide.current = false;
       return;
     }
-    if (reducedMotion()) return;
+    // Side by side on wider screens there is nothing to turn over.
+    if (reducedMotion() || window.matchMedia("(min-width: 640px)").matches) return;
     stage.current?.animate(
       [
         { transform: "perspective(900px) rotateY(-70deg) scale(0.9)", opacity: 0.3 },
@@ -164,155 +211,146 @@ export function StudioStage({ color, state, onReady, onChange }: Props) {
   }, [state.view]);
 
   useEffect(() => {
-    const mq = window.matchMedia(WIDE);
-    const update = () => setWide(mq.matches);
-    update();
-    mq.addEventListener("change", update);
-    return () => mq.removeEventListener("change", update);
-  }, []);
-
-  useEffect(() => {
     if (!ready) return;
-    const idle = window.requestIdleCallback ?? ((cb: () => void) => window.setTimeout(cb, 300));
-    const cancel = window.cancelIdleCallback ?? window.clearTimeout;
-    const id = idle(() => setShow3d(true));
-    return () => cancel(id);
+    // One frame after the editor, so its first paint isn't held up.
+    const id = window.requestAnimationFrame(() => setShow3d(true));
+    return () => window.cancelAnimationFrame(id);
   }, [ready]);
-
-  // The big 3D view: Escape closes it, the page behind doesn't scroll.
-  useEffect(() => {
-    if (!big) return;
-    closeBig.current?.focus();
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setBig(false);
-    window.addEventListener("keydown", onKey);
-    const overflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      document.body.style.overflow = overflow;
-    };
-  }, [big]);
-
-  // Beside the editor the 3D box takes the flat tee's own shape, so both views are the same size.
-  const flat = viewLayout(state.view);
-  const flatAspect = `${flat.width.toFixed(1)} / ${flat.height.toFixed(1)}`;
-  const tee3d = (mode: "side" | "full") => (
-    <Tee3D color={color} getEditor={getEditor} state={state} lighting={lighting} mode={mode} onExpand={() => setBig(true)} aspect={mode === "side" ? flatAspect : undefined} />
-  );
 
   return (
     <div className="flex flex-col items-center gap-4" aria-busy={!ready}>
       <div role="toolbar" aria-label={t("toolbar")} className="flex flex-wrap items-center justify-center gap-1 rounded-3xl border-2 border-ink bg-paper p-1">
-        {/* Phones and small screens: 2D or 3D (computers show both). */}
-        <div role="group" aria-label={t("views")} className="flex gap-0.5 rounded-full bg-mist p-0.5 xl:hidden">
-          {(["2d", "3d"] as const).map((v) => (
-            <button
-              key={v}
-              type="button"
-              aria-pressed={phoneView === v}
-              onClick={() => setPhoneView(v)}
-              className={cn(toolButton, phoneView === v ? (v === "3d" ? "bg-brand-lime text-ink" : "bg-ink text-paper") : "text-ink")}
-            >
-              {t(v === "2d" ? "view2d" : "view3d")}
-            </button>
-          ))}
-        </div>
-        <span className="mx-1 h-5 w-px bg-line xl:hidden" aria-hidden="true" />
+        <button
+          ref={openFlat}
+          type="button"
+          aria-expanded={flatOpen ?? undefined}
+          aria-controls="studio-flat"
+          onClick={() => setFlatOpen((o) => !o)}
+          className={cn(toolButton, flatOpen === null ? "bg-brand-lime text-ink lg:bg-ink lg:text-paper" : flatOpen ? "bg-ink text-paper" : "bg-brand-lime text-ink")}
+        >
+          <span aria-hidden="true">▦ </span>
+          {t("flatOpen")}
+        </button>
+        <span className="mx-1 h-5 w-px bg-line" aria-hidden="true" />
         <button type="button" className={toolButton} disabled={!state.canUndo} onClick={() => editor.current?.undo()}>
           <span aria-hidden="true">↶ </span>
-          {t("undo")}
+          <span className="max-sm:sr-only">{t("undo")}</span>
         </button>
         <button type="button" className={toolButton} disabled={!state.canRedo} onClick={() => editor.current?.redo()}>
           <span aria-hidden="true">↷ </span>
-          {t("redo")}
+          <span className="max-sm:sr-only">{t("redo")}</span>
         </button>
         <button
           type="button"
-          // On phones only in 3D: lighting only changes the 3D tee.
-          className={cn(toolButton, lighting === "sun" && "bg-brand-yellow", !phone3d && "max-xl:hidden")}
-          aria-pressed={lighting === "sun"}
-          onClick={() => setLighting((l) => (l === "studio" ? "sun" : "studio"))}
+          className={cn(toolButton, (sceneOpen || hasWall(scene)) && "bg-brand-yellow")}
+          aria-expanded={sceneOpen}
+          aria-controls="studio-scene"
+          onClick={() => setSceneOpen((o) => !o)}
         >
           <span aria-hidden="true">☀ </span>
-          {t("lighting")}
+          {t("scene.open")}
+        </button>
+        <button type="button" className={toolButton} disabled={!show3d} onClick={() => setKnitRun((n) => n + 1)}>
+          <span aria-hidden="true">🧶 </span>
+          {t("knit")}
+        </button>
+        <button type="button" className={toolButton} disabled={!show3d || shooting} onClick={() => void takePicture()}>
+          <span aria-hidden="true">📷 </span>
+          {t("picture")}
         </button>
       </div>
 
-      <div role="group" aria-label={t("sides")} className="flex flex-wrap justify-center gap-1.5">
-        {STUDIO_VIEWS.map((v) => (
-          <button
-            key={v}
-            type="button"
-            aria-pressed={state.view === v}
-            onClick={() => editor.current?.setView(v)}
-            className={cn(
-              "inline-flex items-center gap-1.5 rounded-full border-2 border-ink px-4 py-1 text-sm font-bold transition-transform duration-300 ease-bouncy",
-              state.view === v ? "-rotate-2 scale-105 bg-ink text-paper shadow-[3px_3px_0_var(--color-brand-pink)]" : "bg-paper hover:-translate-y-0.5",
-            )}
-          >
-            <SideIcon view={v} />
-            {t(v)}
-            {state.counts[v] > 0 && (
-              <span key={state.counts[v]} className="grid h-5 min-w-5 animate-pop-in place-items-center rounded-full bg-brand-pink px-1 text-[11px] text-paper">
-                {formatNumber(state.counts[v], locale)}
-              </span>
-            )}
-          </button>
-        ))}
-      </div>
+      {sceneOpen && <ScenePanel scene={scene} onChange={(change) => setScene((s) => ({ ...s, ...change }))} />}
 
-      <div className="grid w-full items-start justify-items-center gap-4 xl:grid-cols-2">
-      {/* The tee is a picture: never mirrored in Arabic. Hidden, never unmounted, while 3D shows on a phone. */}
-      <div ref={stage} dir="ltr" className={cn("relative w-full max-w-[520px] xl:max-w-none", phone3d && "hidden")}>
-        {STUDIO_VIEWS.map((v) => (
-          <div key={v} className={cn("relative w-full", v !== state.view && "hidden")}>
-            <FlatTee view={v} color={color} />
-            {/* Art that carries on onto this side from the other one (over a sleeve, round a side seam). */}
-            <canvas ref={(el) => void (ghostEls.current[v] = el)} className="pointer-events-none absolute inset-0 size-full" aria-hidden="true" />
-            <div ref={(el) => void (areaEls.current[v] = el)} className="absolute inset-0">
-              <canvas ref={(el) => void (canvasEls.current[v] = el)} aria-label={t("editor", { side: t(v) })} />
-            </div>
-          </div>
-        ))}
-        {(!ready || state.layers.length === 0) && (
-          <p
-            dir="auto"
-            role={ready ? undefined : "status"}
-            className={cn("pointer-events-none absolute flex items-center justify-center p-3 text-center text-xs font-bold text-paper mix-blend-difference", !ready && "animate-pulse")}
-            style={hintStyle(state.view)}
-          >
-            {ready ? t("empty") : tStudio("loading")}
-          </p>
-        )}
-        <span className="sr-only" aria-live="polite">
-          {t("editing", { side: t(state.view) })}
-        </span>
-      </div>
-
-      {/* Computers: the live 3D tee beside the flat editor, the same size (space kept so nothing jumps). */}
-      <div className="hidden w-full xl:block">
-        {show3d && wide && !big ? tee3d("side") : <div style={{ aspectRatio: flatAspect }} className="w-full rounded-3xl border-2 border-line bg-paper" />}
-      </div>
-      {/* Phones: the 3D tee in place of the flat one, with every control. */}
-      {phone3d && !big && <div className="w-full max-w-[520px]">{tee3d("full")}</div>}
-      </div>
-
-      {big && (
-        <div role="dialog" aria-modal="true" aria-label={t("three.label")} className="fixed inset-0 z-50 overflow-y-auto bg-mist/95 px-4 py-6 backdrop-blur-sm">
-          <div className="mx-auto flex max-w-[560px] flex-col items-center gap-3">
-            <button
-              ref={closeBig}
-              type="button"
-              onClick={() => setBig(false)}
-              className="self-end rounded-full border-2 border-ink bg-paper px-4 py-1.5 text-sm font-extrabold shadow-[2px_2px_0_#000] active:scale-95"
-            >
-              ✕ {t("three.close")}
-            </button>
-            {tee3d("full")}
-            <ModelCredit />
-          </div>
+      <div className="flex w-full max-w-[620px] flex-col items-center gap-3">
+        <div className="relative w-full">
+          {show3d ? (
+            <Tee3D color={color} getEditor={getEditor} state={state} scene={scene} compact={!!flatOpen} boxClass={flatOpen ? BOX_COMPACT : BOX_BIG} knitRun={knitRun} onCamera={onCamera} />
+          ) : (
+            <div className={cn("w-full", flatOpen === null ? BOX_START : flatOpen ? BOX_COMPACT : BOX_BIG)} />
+          )}
         </div>
-      )}
+
+        {/* The flat editor: always mounted (it draws the 3D garment's prints), under the 3D when open. */}
+        <div
+          id="studio-flat"
+          role="region"
+          aria-label={t("flatLabel")}
+          className={cn(
+            "w-full flex-col items-center gap-3 rounded-3xl border-[3px] border-ink bg-paper p-3 shadow-sticker",
+            flatOpen === null ? "hidden lg:flex" : flatOpen ? "flex" : "hidden",
+          )}
+        >
+          <div className="flex w-full items-center justify-between gap-2">
+            <div role="group" aria-label={t("sides")} className="flex flex-wrap gap-1.5">
+              {STUDIO_VIEWS.map((v) => (
+                <button
+                  key={v}
+                  type="button"
+                  aria-pressed={state.view === v}
+                  onClick={() => editor.current?.setView(v)}
+                  className={cn(
+                    "inline-flex items-center gap-1.5 rounded-full border-2 border-ink px-4 py-1 text-sm font-bold transition-transform duration-300 ease-bouncy",
+                    state.view === v ? "-rotate-2 scale-105 bg-ink text-paper shadow-[3px_3px_0_var(--color-brand-pink)]" : "bg-paper hover:-translate-y-0.5",
+                  )}
+                >
+                  <SideIcon view={v} />
+                  {t(v)}
+                  {state.counts[v] > 0 && (
+                    <span key={state.counts[v]} className="grid h-5 min-w-5 animate-pop-in place-items-center rounded-full bg-brand-pink px-1 text-[11px] text-paper">
+                      {formatNumber(state.counts[v], locale)}
+                    </span>
+                  )}
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setFlatOpen(false);
+                openFlat.current?.focus();
+              }}
+              aria-label={t("flatClose")}
+              className="grid size-9 shrink-0 place-items-center rounded-full border-2 border-ink bg-paper text-base font-extrabold shadow-[2px_2px_0_#000] active:scale-95"
+            >
+              ✕
+            </button>
+          </div>
+
+          {/* The tee is a picture: never mirrored in Arabic. */}
+          <div ref={stage} dir="ltr" className="grid w-full gap-3 sm:grid-cols-2">
+            {STUDIO_VIEWS.map((v) => (
+              <div key={v} className={cn("relative w-full self-start rounded-2xl transition-shadow", v === state.view ? "sm:ring-2 sm:ring-brand-pink sm:ring-offset-4" : "max-sm:hidden")}>
+                <FlatTee garment={state.garment} view={v} color={color} />
+                {/* Art that carries on onto this side from the other one (over a sleeve, round a side seam). */}
+                <canvas ref={(el) => void (ghostEls.current[v] = el)} className="pointer-events-none absolute inset-0 size-full" aria-hidden="true" />
+                <div ref={(el) => void (areaEls.current[v] = el)} className="absolute inset-0">
+                  <canvas ref={(el) => void (canvasEls.current[v] = el)} aria-label={t("editor", { side: t(v) })} />
+                </div>
+                <FlatHood garment={state.garment} view={v} color={color} />
+                {v === state.view && (!ready || state.layers.length === 0) && (
+                  <p
+                    dir="auto"
+                    role={ready ? undefined : "status"}
+                    className={cn("pointer-events-none absolute flex items-center justify-center text-center text-xs font-bold text-paper mix-blend-difference", !ready && "animate-pulse")}
+                    style={hintStyle(state.garment, v)}
+                  >
+                    {ready ? t("empty") : tStudio("loading")}
+                  </p>
+                )}
+              </div>
+            ))}
+            <span className="sr-only" aria-live="polite">
+              {t("editing", { side: t(state.view) })}
+            </span>
+          </div>
+          <p dir="auto" className="text-center text-xs font-bold text-muted">
+            {t("flatHint")}
+          </p>
+        </div>
+
+        <PlaceBar state={state} getEditor={getEditor} />
+      </div>
 
       <p dir="auto" className="-mt-2 text-center text-xs font-bold text-muted">
         <span aria-hidden="true">✨ </span>
@@ -324,7 +362,7 @@ export function StudioStage({ color, state, onReady, onChange }: Props) {
         {t("checked")}
       </p>
 
-      <ModelCredit />
+      <ModelCredit garment={state.garment} />
     </div>
   );
 }

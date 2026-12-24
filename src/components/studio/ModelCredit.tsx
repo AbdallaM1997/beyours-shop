@@ -1,16 +1,18 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { TEE_MODEL } from "@/lib/tee-3d";
+import type { Garment } from "@/lib/garments";
+import { GARMENT_MODELS } from "@/lib/tee-3d";
 
-/** The 3D tee model's licence (CC BY 4.0) asks for this credit wherever the tee shows. */
-export function ModelCredit({ className }: { className?: string }) {
+/** The 3D models' licence (CC BY 4.0) asks for this credit wherever the garment shows. */
+export function ModelCredit({ garment = "tee", className }: { garment?: Garment; className?: string }) {
   const t = useTranslations("studio.canvas.three");
+  const credit = GARMENT_MODELS[garment].credit;
   return (
     <p dir="auto" className={className ?? "text-center text-[11px] text-muted"}>
       {t.rich("credit", {
         model: (chunks) => (
-          <a href={TEE_MODEL.credit.url} target="_blank" rel="noopener noreferrer" className="underline">
+          <a href={credit.url} target="_blank" rel="noopener noreferrer" className="underline">
             <bdi>{chunks}</bdi>
           </a>
         ),
@@ -20,8 +22,8 @@ export function ModelCredit({ className }: { className?: string }) {
             {chunks}
           </a>
         ),
-        title: TEE_MODEL.credit.title,
-        author: TEE_MODEL.credit.author,
+        title: credit.title,
+        author: credit.author,
       })}
     </p>
   );

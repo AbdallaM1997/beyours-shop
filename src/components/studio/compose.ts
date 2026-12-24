@@ -1,3 +1,4 @@
+import type { Garment } from "@/lib/garments";
 import { compose, viewLayout, wrapsInto, type Mat, type Pt, type StudioView, type Wrap } from "@/lib/tee-pattern";
 
 /** Draws a side's own layers into `ctx` through `m` (design units of that side → ctx pixels); sets its own transform. */
@@ -16,8 +17,8 @@ function polygon(ctx: CanvasRenderingContext2D, pts: readonly Pt[]) {
  * of a sleeve, round a side seam; see `wrapsInto`): only what is off that side's tee, and only
  * where it lands on this side's piece.
  */
-export function drawWrap(ctx: CanvasRenderingContext2D, wrap: Wrap, base: Mat, draw: DrawSide) {
-  const dest = viewLayout(wrap.to).parts.find((p) => p.part === wrap.part)!;
+export function drawWrap(g: Garment, ctx: CanvasRenderingContext2D, wrap: Wrap, base: Mat, draw: DrawSide) {
+  const dest = viewLayout(g, wrap.to).parts.find((p) => p.part === wrap.part)!;
   const m = compose(base, wrap.mat);
   ctx.save();
   setMat(ctx, base);
@@ -28,7 +29,7 @@ export function drawWrap(ctx: CanvasRenderingContext2D, wrap: Wrap, base: Mat, d
   setMat(ctx, m);
   ctx.beginPath();
   ctx.rect(-1e5, -1e5, 2e5, 2e5);
-  for (const p of viewLayout(wrap.from).parts) polygon(ctx, p.outline);
+  for (const p of viewLayout(g, wrap.from).parts) polygon(ctx, p.outline);
   ctx.clip("evenodd");
   draw(wrap.from, ctx, m);
   ctx.restore();
@@ -38,13 +39,13 @@ export function drawWrap(ctx: CanvasRenderingContext2D, wrap: Wrap, base: Mat, d
  * A side's art as it prints: its own layers, plus whatever carries on from the other side.
  * `base` takes this side's design units to `ctx` pixels.
  */
-export function composeSide(ctx: CanvasRenderingContext2D, view: StudioView, base: Mat, draw: DrawSide, opts: { own?: boolean; wraps?: readonly Wrap[] } = {}) {
+export function composeSide(g: Garment, ctx: CanvasRenderingContext2D, view: StudioView, base: Mat, draw: DrawSide, opts: { own?: boolean; wraps?: readonly Wrap[] } = {}) {
   if (opts.own !== false) {
     ctx.save();
     draw(view, ctx, base);
     ctx.restore();
   }
-  for (const w of opts.wraps ?? wrapsInto(view)) drawWrap(ctx, w, base, draw);
+  for (const w of opts.wraps ?? wrapsInto(g, view)) drawWrap(g, ctx, w, base, draw);
 }
 
 /** Whether a canvas has any ink. */

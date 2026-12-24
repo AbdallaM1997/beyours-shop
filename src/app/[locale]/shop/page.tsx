@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { pageMetadata } from "@/lib/seo";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { Link } from "@/i18n/navigation";
+import { FunHero } from "@/components/fun/FunHero";
 import { ButtonLink } from "@/components/ui/Button";
 import { ProductCard } from "@/components/ui/ProductCard";
 import { cn } from "@/lib/cn";
@@ -32,11 +33,9 @@ export default async function ShopPage({ params, searchParams }: Props) {
   const tabs = [{ key: undefined, label: t("all") }, ...SHOP_FILTERS.map((f) => ({ key: f, label: tn(f) }))];
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-10 md:px-16 md:py-14">
-      <header className="mb-8 flex flex-col gap-2">
-        <h1 className="font-display text-4xl font-bold md:text-5xl">{filter ? tn(filter) : t("title")}</h1>
-        <p className="text-muted">{t("subtitle")}</p>
-      </header>
+    <>
+      <FunHero compact title={filter ? tn(filter) : t("title")} lead={t("subtitle")} />
+      <div className="mx-auto max-w-7xl px-4 py-10 md:px-16 md:py-14">
 
       <nav aria-label={t("title")} className="-mx-4 mb-8 flex gap-3 overflow-x-auto px-4 pb-2">
         {tabs.map((tab) => {
@@ -81,6 +80,7 @@ export default async function ShopPage({ params, searchParams }: Props) {
           ))}
         </div>
       )}
-    </div>
+      </div>
+    </>
   );
 }
