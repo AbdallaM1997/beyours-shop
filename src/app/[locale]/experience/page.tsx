@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { FunHero, FunTitle } from "@/components/fun/FunHero";
+import { PopOutScreen } from "@/components/fun/PopOutScreen";
 import { Sticker } from "@/components/fun/Sticker";
 import { ButtonLink } from "@/components/ui/Button";
-import { TeeShape } from "@/components/ui/TeeShape";
 import type { Locale } from "@/i18n/routing";
 import { cn } from "@/lib/cn";
 import { pageMetadata } from "@/lib/seo";
@@ -19,7 +19,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return pageMetadata({ locale, path: "/experience", title: `${t("title")} · BeYours`, description: t("lead") });
 }
 
-/** A step's picture: a screenshot, or a little drawn scene for the steps that have none. */
+/** A step's picture: a framed screenshot, or (steps 3 and 4) a screen in 3D with the drawing floating off the tee. */
 function StepArt({ n, alt }: { n: number; alt: string }) {
   const frame = "relative aspect-[9/5] w-full overflow-hidden rounded-2xl border-[3px] border-ink";
   const shot = (src: string, w: number, h: number) => (
@@ -31,24 +31,14 @@ function StepArt({ n, alt }: { n: number; alt: string }) {
   if (n === 1) return shot("/home/step-upload.webp", 900, 496);
   if (n === 2) return shot("/home/step-ai.webp", 900, 479);
   if (n === 5) return shot("/home/step-deliver.webp", 900, 584);
-  if (n === 3)
-    // The tee spinning round, like the Studio's 3D view.
-    return (
-      <div aria-hidden="true" className={cn(frame, "grid place-items-center bg-mist [perspective:600px]")}>
-        <div className="relative w-28 animate-spin-y md:w-32 [transform-style:preserve-3d]">
-          <TeeShape color="var(--color-brand-yellow)" className="w-full" />
-          <span className="absolute inset-x-0 top-[38%] text-center font-display text-lg font-bold text-brand-pink [text-shadow:1px_1px_0_#000]">★ 3D ★</span>
-        </div>
-        <span className="absolute bottom-3 start-4 animate-twinkle text-2xl text-brand-pink">✦</span>
-        <span className="absolute end-5 top-3 animate-twinkle text-xl text-brand-lime [animation-delay:-1s]">✦</span>
-      </div>
-    );
-  // n === 4: a magnifying glass looking over the design.
+  // n === 4: the drawing pops off the tee on the team's orders screen, and gets its tick.
   return (
-    <div aria-hidden="true" className={cn(frame, "grid place-items-center bg-brand-lime")}>
-      <TeeShape color="var(--color-paper)" className="w-28 md:w-32" />
-      <span className="absolute start-[38%] top-[22%] animate-scan text-5xl md:text-6xl">🔍</span>
-      <span className="absolute end-5 top-4 grid size-10 animate-pop-in place-items-center rounded-full border-[3px] border-ink bg-paper text-xl [animation-delay:1s]">✓</span>
+    <div className="relative">
+      <PopOutScreen kind={n === 3 ? "studio" : "orders"} alt={alt} />
+      <span aria-hidden="true" className="absolute -left-2 bottom-2 animate-twinkle text-3xl text-brand-pink">✦</span>
+      {n === 4 && (
+        <span aria-hidden="true" className="absolute -right-1 top-[24%] grid size-10 animate-wiggle place-items-center rounded-full border-[3px] border-ink bg-brand-lime text-xl font-bold shadow-sticker">✓</span>
+      )}
     </div>
   );
 }
