@@ -14,10 +14,10 @@
     "switchLocale": "عربي",
     "menu": "Menu",
     "closeMenu": "Close menu",
-    "beShop": "Be Shop",
-    "ideas": "Unique ideas",
-    "experience": "Real experience",
-    "about": "About us"
+    "beShop": "Shop",
+    "ideas": "Ideas",
+    "experience": "Experience",
+    "about": "About"
   },
   "home": {
     "banner": {
@@ -861,8 +861,8 @@
     "stepAlt": [
       "The Studio's upload screen",
       "The Studio drawing the idea on a white tee",
-      "",
-      "",
+      "The BeYours Studio showing a white tee in 3D with a cartoon of Mazen playing basketball",
+      "Our team's orders screen with Mazen's tee open",
       "A purple BeYours box at the front door"
     ]
   },
