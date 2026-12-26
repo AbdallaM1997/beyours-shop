@@ -6,7 +6,7 @@ import { pageMetadata } from "@/lib/seo";
 import { IDEA_TABS } from "@/lib/studio";
 import { Studio } from "@/components/studio/Studio";
 import { aiConfigured } from "@/server/ai/client";
-import { DAILY_LIMIT } from "@/server/ai/guard";
+import { dailyLimitFor } from "@/server/ai/guard";
 import { isGarment } from "@/lib/garments";
 import { getCustomOffers } from "@/server/custom-tee";
 import { getDesignForEditing } from "@/server/designs";
@@ -31,7 +31,7 @@ export default async function StudioPage({ params, searchParams }: Props) {
       // A new editor for each design opened from a link.
       key={designId ?? "new"}
       aiAvailable={aiAvailable}
-      limit={DAILY_LIMIT}
+      limit={dailyLimitFor(!!user)}
       signedIn={!!user}
       initial={initial}
       loadFailed={!!designId && !initial}

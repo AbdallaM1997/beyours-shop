@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkRoleChange, feeInputValue, normalizeDays, parseAddMemberForm, parseShippingForm } from "@/lib/admin-settings";
+import { checkRoleChange, feeInputValue, normalizeDays, parseAddMemberForm, parseFreeFrom, parseShippingForm } from "@/lib/admin-settings";
 
 describe("normalizeDays", () => {
   it("accepts ranges and single days in any common form", () => {
@@ -80,5 +80,15 @@ describe("team roles", () => {
   it("reads the add-member form", () => {
     expect(parseAddMemberForm({ email: " Sara@Example.com ", role: "designer" })).toEqual({ ok: true, email: "sara@example.com", role: "designer" });
     expect(parseAddMemberForm({ email: "sara", role: "customer" })).toEqual({ ok: false, fields: { email: "email", role: "role" } });
+  });
+});
+
+describe("parseFreeFrom", () => {
+  it("reads EGP, turns the offer off when empty and refuses zero or text", () => {
+    expect(parseFreeFrom("1400")).toEqual({ ok: true, value: 140000 });
+    expect(parseFreeFrom("١٤٠٠")).toEqual({ ok: true, value: 140000 });
+    expect(parseFreeFrom(" ")).toEqual({ ok: true, value: null });
+    expect(parseFreeFrom("0")).toEqual({ ok: false });
+    expect(parseFreeFrom("free")).toEqual({ ok: false });
   });
 });

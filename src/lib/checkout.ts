@@ -69,6 +69,19 @@ export function fieldErrors(error: z.ZodError): Record<string, string> {
 
 export type OrderItemInput = { variantId: string; qty: number; designId?: string };
 
+/**
+ * Custom prints are made for one child and can't be sold again if the parcel is refused, so an
+ * order with one is paid online (card or wallet). Ready-made tees can still be paid on delivery.
+ */
+export function needsOnlinePayment(items: { designId?: string }[]): boolean {
+  return items.some((i) => !!i.designId);
+}
+
+/** The delivery fee after the "free from" offer (null: no offer). */
+export function deliveryFee(subtotal: Piasters, zoneFee: Piasters, freeFrom: Piasters | null): Piasters {
+  return freeFrom !== null && subtotal >= freeFrom ? 0 : zoneFee;
+}
+
 /** Combine duplicate lines (same tee, or same design, added twice) into one line. */
 export function mergeItems(items: OrderItemInput[]): OrderItemInput[] {
   const map = new Map<string, OrderItemInput>();
@@ -118,7 +131,7 @@ export type PricingResult =
  * design's garment and the variant must match the design's colour and size, custom tees must be on sale (blank active, print price set), and the
  * price is the blank's price plus the print price for the design's printed sides.
  */
-export function priceOrder(items: OrderItemInput[], variants: PricingVariant[], shippingFee: Piasters, custom: CustomPricing = NO_CUSTOM): PricingResult {
+export function priceOrder(items: OrderItemInput[], variants: PricingVariant[], zoneFee: Piasters, custom: CustomPricing = NO_CUSTOM, freeShippingFrom: Piasters | null = null): PricingResult {
   const byId = new Map(variants.map((v) => [v.id, v]));
   const lines: PricedLine[] = [];
   const wanted = new Map<string, number>();
@@ -156,5 +169,6 @@ export function priceOrder(items: OrderItemInput[], variants: PricingVariant[], 
     });
   }
   const subtotal = cartSubtotal(lines.map((l) => ({ unitPrice: l.unitPrice, qty: l.qty, customPrint: l.customPrint })));
+  const shippingFee = deliveryFee(subtotal, zoneFee, freeShippingFrom);
   return { ok: true, lines, subtotal, shippingFee, total: subtotal + shippingFee };
 }

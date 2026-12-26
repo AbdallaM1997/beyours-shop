@@ -6,7 +6,7 @@ import { Link, useRouter } from "@/i18n/navigation";
 import { Button, ButtonLink } from "@/components/ui/Button";
 import { cart, useCart } from "@/components/cart/cart-store";
 import { lineKey, lineTotal, toPriceLines } from "@/lib/cart";
-import type { PaymentMethod } from "@/lib/checkout";
+import { deliveryFee, needsOnlinePayment, PAYMENT_METHODS, type PaymentMethod } from "@/lib/checkout";
 import { cn } from "@/lib/cn";
 import { cartSubtotal, formatPrice } from "@/lib/price";
 import { sizeLabel } from "@/lib/products";
@@ -14,13 +14,13 @@ import { placeOrder } from "@/server/checkout";
 import type { Locale } from "@/i18n/routing";
 
 type Zone = { id: number; name: string; fee: number };
-type Props = { zones: Zone[]; methods: Record<PaymentMethod, boolean>; defaultEmail: string; defaultPhone: string };
+type Props = { zones: Zone[]; freeShippingFrom: number | null; methods: Record<PaymentMethod, boolean>; defaultEmail: string; defaultPhone: string };
 
 const noop = () => () => {};
 const input =
   "w-full rounded-2xl border-[3px] border-ink bg-paper px-4 py-3 text-lg outline-none focus-visible:ring-4 focus-visible:ring-brand-yellow aria-[invalid=true]:border-brand-pink";
 
-export function CheckoutForm({ zones, methods, defaultEmail, defaultPhone }: Props) {
+export function CheckoutForm({ zones, freeShippingFrom, methods, defaultEmail, defaultPhone }: Props) {
   const t = useTranslations("checkout");
   const tc = useTranslations("cart");
   const tp = useTranslations("product");
@@ -31,7 +31,7 @@ export function CheckoutForm({ zones, methods, defaultEmail, defaultPhone }: Pro
   const hydrated = useSyncExternalStore(noop, () => true, () => false);
 
   const [zoneId, setZoneId] = useState<number | "">("");
-  const [method, setMethod] = useState<PaymentMethod>("cod");
+  const [chosen, setMethod] = useState<PaymentMethod>("cod");
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -48,11 +48,16 @@ export function CheckoutForm({ zones, methods, defaultEmail, defaultPhone }: Pro
 
   const zone = zones.find((z) => z.id === zoneId);
   const subtotal = cartSubtotal(toPriceLines(items));
-  const total = subtotal + (zone?.fee ?? 0);
+  const shippingFee = deliveryFee(subtotal, zone?.fee ?? 0, freeShippingFrom);
+  const total = subtotal + shippingFee;
+  // Custom prints are paid online; checkout on the server checks this again.
+  const onlineOnly = needsOnlinePayment(items);
+  const available = PAYMENT_METHODS.filter((m) => methods[m] && !(onlineOnly && m === "cod"));
+  const method = available.includes(chosen) ? chosen : available[0];
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (busy) return;
+    if (busy || !method) return;
     const f = new FormData(e.currentTarget);
     const get = (k: string) => String(f.get(k) ?? "");
     setBusy(true);
@@ -92,7 +97,7 @@ export function CheckoutForm({ zones, methods, defaultEmail, defaultPhone }: Pro
         if (res.error === "unavailable" && line) cart.remove(lineKey(line));
         setFormError(t(`errors.${res.error}`, { name: line?.name[locale] ?? "" }));
       } else {
-        setFormError(t(`errors.${res.error}`));
+        setFormError(t(`errors.${res.error === "paymentUnavailable" && onlineOnly ? "customPaymentUnavailable" : res.error}`));
       }
     } catch {
       setFormError(t("errors.generic"));
@@ -175,9 +180,8 @@ export function CheckoutForm({ zones, methods, defaultEmail, defaultPhone }: Pro
 
         <fieldset className="flex flex-col gap-3 rounded-3xl border-[3px] border-ink bg-paper p-5 shadow-sticker md:p-6">
           <legend className="px-2 font-display text-2xl font-bold">{t("payment")}</legend>
-          {(["cod", "card", "wallet"] as const)
-            .filter((m) => methods[m])
-            .map((m) => (
+          {onlineOnly && <p className="rounded-2xl bg-brand-yellow px-4 py-3 font-bold">{t(method ? "customOnline" : "errors.customPaymentUnavailable")}</p>}
+          {available.map((m) => (
               <label
                 key={m}
                 className={cn(
@@ -213,14 +217,17 @@ export function CheckoutForm({ zones, methods, defaultEmail, defaultPhone }: Pro
           <div className="flex justify-between"><dt>{tc("subtotal")}</dt><dd>{formatPrice(subtotal, locale)}</dd></div>
           <div className="flex justify-between">
             <dt>{t("shipping")}</dt>
-            <dd>{zone ? formatPrice(zone.fee, locale) : t("pickZone")}</dd>
+            <dd>{zone ? (shippingFee === 0 ? t("freeShipping") : formatPrice(shippingFee, locale)) : t("pickZone")}</dd>
           </div>
           <div className="flex justify-between font-display text-2xl font-bold"><dt>{t("total")}</dt><dd>{formatPrice(total, locale)}</dd></div>
         </dl>
+        {freeShippingFrom !== null && subtotal < freeShippingFrom && (
+          <p className="text-sm font-bold">{t("freeShippingHint", { amount: formatPrice(freeShippingFrom - subtotal, locale) })}</p>
+        )}
         {formError && (
           <p role="alert" className="rounded-2xl border-[3px] border-ink bg-paper p-3 font-bold text-brand-pink">{formError}</p>
         )}
-        <Button type="submit" disabled={busy} className="w-full">
+        <Button type="submit" disabled={busy || !method} className="w-full">
           {busy ? t("placing") : method === "cod" ? t("placeOrder") : t("payNow")}
         </Button>
         <p className="text-center text-sm">

@@ -8,7 +8,7 @@ import { ROLE_INFO } from "@/lib/admin-settings";
 import { formatPrice } from "@/lib/price";
 import { listTeam } from "@/server/admin-team";
 import { getCustomTeeOffer } from "@/server/custom-tee";
-import { listShippingZones } from "@/server/products";
+import { getFreeShippingFrom, listShippingZones } from "@/server/products";
 import { getStaff } from "@/server/session";
 import { getShopSettings } from "@/server/shop-settings";
 import { createServiceClient } from "@/lib/supabase/server";
@@ -19,13 +19,14 @@ const card = "flex flex-col gap-4 rounded-2xl border-2 border-line bg-paper p-5"
 const signedIn = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: SHOP_TIME_ZONE });
 
 export default async function AdminSettings() {
-  const [staff, settings, offer, blank, zones, team] = await Promise.all([
+  const [staff, settings, offer, blank, zones, team, freeFrom] = await Promise.all([
     getStaff(),
     getShopSettings(),
     getCustomTeeOffer(),
     createServiceClient().from("products").select("id, is_active").eq("is_blank", true).eq("blank_garment", "tee").maybeSingle(),
     listShippingZones(),
     listTeam(),
+    getFreeShippingFrom(),
   ]);
   const isOwner = staff?.role === "owner";
   const inStock = offer?.variants.filter((v) => v.stock > 0).length ?? 0;
@@ -79,7 +80,7 @@ export default async function AdminSettings() {
         {zones.length === 0 ? (
           <p className="text-muted">No governorates yet. Run the database seed to add them.</p>
         ) : (
-          <ShippingFeesForm zones={[...zones].sort((a, b) => a.governorate.en.localeCompare(b.governorate.en))} canEdit={isOwner} />
+          <ShippingFeesForm freeFrom={freeFrom} zones={[...zones].sort((a, b) => a.governorate.en.localeCompare(b.governorate.en))} canEdit={isOwner} />
         )}
       </section>
 

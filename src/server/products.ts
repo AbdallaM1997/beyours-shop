@@ -77,6 +77,18 @@ export async function getProduct(slug: string): Promise<ProductDetail | null> {
 
 export type ShippingZone = { id: number; governorate: { ar: string; en: string }; fee: number; days: string };
 
+/** Order subtotal from which delivery is free, in piasters. Null: no such offer. */
+export async function getFreeShippingFrom(): Promise<number | null> {
+  const supabase = publicClient();
+  if (!supabase) return null;
+  const { data, error } = await supabase.from("shop_settings").select("free_shipping_from").eq("id", 1).maybeSingle();
+  if (error) {
+    console.error("getFreeShippingFrom", error.message);
+    return null;
+  }
+  return data?.free_shipping_from ?? null;
+}
+
 /** Shipping fees per governorate (public table). Empty without Supabase. */
 export async function listShippingZones(): Promise<ShippingZone[]> {
   const supabase = publicClient();

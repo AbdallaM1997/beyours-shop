@@ -8,7 +8,7 @@ import {
   buildPrompt,
   checkPrompt,
   DAILY_IP_LIMIT,
-  DAILY_LIMIT,
+  dailyLimitFor,
   type StudioStyle,
 } from "./guard";
 import { checkImage, checkRequest } from "./moderation";
@@ -50,8 +50,15 @@ export async function usageToday(who: Who) {
   return { mine: mine.count ?? 0, ip: ip.count ?? 0 };
 }
 
-export function remainingFrom(usage: { mine: number; ip: number }) {
-  return Math.max(0, Math.min(DAILY_LIMIT - usage.mine, DAILY_IP_LIMIT - usage.ip));
+export function remainingFrom(usage: { mine: number; ip: number }, signedIn: boolean) {
+  return Math.max(0, Math.min(dailyLimitFor(signedIn) - usage.mine, DAILY_IP_LIMIT - usage.ip));
+}
+
+/** What the Studio shows: tries left, the daily limit, and whether logging in would give more. */
+export async function allowance(who: Who) {
+  const usage = await usageToday(who);
+  const signedIn = !!who.userId;
+  return { remaining: remainingFrom(usage, signedIn), limit: dailyLimitFor(signedIn), loginHelps: !signedIn && usage.ip < DAILY_IP_LIMIT };
 }
 
 async function log(req: StudioRequest, row: { cost: number; images: number; reason: FailReason | null }) {
@@ -94,7 +101,7 @@ async function drawOne(prompt: string, image?: Image): Promise<{ image: Image | 
  */
 export async function runStudioRequest(req: StudioRequest): Promise<StudioResult> {
   const usage = await usageToday(req.who);
-  let remaining = remainingFrom(usage);
+  let remaining = remainingFrom(usage, !!req.who.userId);
   if (remaining <= 0) return { ok: false, reason: "rate_limited", remaining: 0 };
 
   const guard = checkPrompt(req.prompt);

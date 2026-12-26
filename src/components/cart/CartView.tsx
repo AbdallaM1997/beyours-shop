@@ -5,6 +5,7 @@ import { useSyncExternalStore } from "react";
 import { Link } from "@/i18n/navigation";
 import { ButtonLink } from "@/components/ui/Button";
 import { TeeShape } from "@/components/ui/TeeShape";
+import { needsOnlinePayment } from "@/lib/checkout";
 import { lineKey, lineTotal, MAX_QTY_PER_LINE, toPriceLines } from "@/lib/cart";
 import { cartSubtotal, formatPrice } from "@/lib/price";
 import { colorToken, sizeLabel } from "@/lib/products";
@@ -102,6 +103,7 @@ export function CartView() {
           <span key={subtotal} className="animate-pop-in">{formatPrice(subtotal, locale)}</span>
         </div>
         <p className="text-sm">{t("shippingNote")}</p>
+        {needsOnlinePayment(items) && <p className="text-sm font-bold">{t("customOnline")}</p>}
         <ButtonLink href="/checkout" className="w-full">{t("checkout")}</ButtonLink>
         <Link href="/shop" className="text-center font-bold underline">{t("continue")}</Link>
       </aside>

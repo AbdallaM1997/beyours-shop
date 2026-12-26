@@ -49,7 +49,7 @@
       "s2Body": "Our AI turns it into a bold sticker-style print. Tweak it until it’s perfect.",
       "s2Alt": "The Studio drawing the idea: a white tee with the name Mazen and a cartoon boy dunking a basketball",
       "s3Title": "We print & deliver",
-      "s3Body": "We check every design, print it, and ship it to your door. Cash on delivery available.",
+      "s3Body": "We check every design, print it, and ship it to your door.",
       "s3Alt": "A hand passing a purple BeYours box at the front door"
     },
     "startDesigning": "Start designing"
@@ -114,6 +114,7 @@
     "generate": "Generate 4 options",
     "generating": "Drawing your options…",
     "left": "{remaining} of {limit} free generations left today",
+    "loginForMore": "Log in for 5 free tries a day",
     "aiOff": "The AI studio isn't switched on yet. You can still add text, stickers and photos.",
     "pickOne": "Pick one",
     "option": "Use option {n}",
@@ -136,7 +137,7 @@
       "brand_or_character": "We can't print famous characters or brand logos. Try your own idea!",
       "unsafe": "Let's keep it kid-friendly. Try another idea!",
       "unsafe_result": "That drawing didn't pass our kid-safe check. Try describing it differently.",
-      "rate_limited": "You've used today's free designs. Come back tomorrow!",
+      "rate_limited": "You've used today's free designs. You can still add text, stickers and photos.",
       "no_image": "We couldn't draw that one. Try describing it differently.",
       "unavailable": "The AI studio isn't available right now.",
       "error": "Something went wrong. Please try again.",
@@ -342,6 +343,7 @@
     "color": "Colour",
     "remove": "Remove",
     "subtotal": "Subtotal",
+    "customOnline": "Orders with a custom design are paid online.",
     "shippingNote": "Shipping is calculated at checkout by governorate.",
     "checkout": "Checkout",
     "continue": "Continue shopping",
@@ -362,9 +364,10 @@
     "fee": "Fee",
     "days": "Delivery",
     "daysValue": "{days} days",
+    "freeFrom": "Free delivery on orders of {amount} or more.",
     "noZones": "Shipping fees are shown at checkout.",
     "customTitle": "Custom designs",
-    "customBody": "Every custom design is checked by our team before printing, so custom orders take 1–2 extra days.",
+    "customBody": "Every custom design is checked by our team before printing, so custom orders take 1–2 extra days. Orders with a custom design are paid online.",
     "returnsTitle": "Returns",
     "returnsBody": "Ready-made tees can be returned within 14 days if unworn and unwashed. Custom designs are printed just for you, so they can only be returned if they arrive damaged or misprinted."
   },
@@ -374,7 +377,7 @@
       "q1": "How does the AI Design Studio work?",
       "a1": "Type an idea or upload a photo, and our AI turns it into a bold sticker-style print. Move it, resize it, and add it to your cart.",
       "q2": "Can I pay cash on delivery?",
-      "a2": "Yes. You can pay cash on delivery anywhere in Egypt, or pay online by card or mobile wallet.",
+      "a2": "Yes, for ready-made tees, anywhere in Egypt. Orders with a custom design are paid online by card or mobile wallet, because each one is printed just for you.",
       "q3": "How long does delivery take?",
       "a3": "Usually 2–4 days for ready-made tees. Custom designs take 1–2 extra days because we check and print each one.",
       "q4": "Which size should I pick?",
@@ -436,6 +439,9 @@
     "optional": "optional",
     "chooseZone": "Choose your governorate",
     "shipping": "Shipping",
+    "freeShipping": "Free",
+    "freeShippingHint": "Add {amount} more for free delivery.",
+    "customOnline": "Your order has a custom design, so it’s paid online. We print it just for you.",
     "pickZone": "Pick a governorate",
     "total": "Total",
     "placeOrder": "Place order",
@@ -481,6 +487,8 @@
       "outOfStock": "Sorry, “{name}” doesn't have enough stock left. Lower the quantity in your cart.",
       "unavailable": "Sorry, “{name}” isn't available any more, so we took it out of your cart.",
       "paymentUnavailable": "Online payment isn't working right now. Please try again or choose cash on delivery.",
+      "onlineOnly": "Orders with a custom design are paid online. Please choose card or mobile wallet.",
+      "customPaymentUnavailable": "Custom designs are paid online, and online payment isn’t working right now. Please try again later.",
       "notConfigured": "Checkout isn't set up yet. Please try again later.",
       "generic": "Something went wrong. Please try again."
     }
@@ -670,7 +678,7 @@
         {
           "title": "Payment",
           "body": [
-            "You can pay cash on delivery, or by card or mobile wallet through Paymob. Refunds for online payments go back to the same card or wallet."
+            "You can pay for ready-made tees by cash on delivery, or for any order by card or mobile wallet through Paymob. Orders that include a custom design are paid online. Refunds for online payments go back to the same card or wallet."
           ]
         },
         {
@@ -836,7 +844,7 @@
       },
       {
         "title": "It arrives at your door",
-        "body": "We print it and pack it in a BeYours box. Cash on delivery is available.",
+        "body": "We print it and pack it in a BeYours box, ready to wear.",
         "chip": "To your door"
       }
     ],
@@ -894,7 +902,7 @@
       },
       {
         "title": "Pay your way",
-        "body": "Cash on delivery, or by card and mobile wallet."
+        "body": "Card and mobile wallet, or cash on delivery for ready-made tees."
       },
       {
         "title": "Sizes 2 to 14",

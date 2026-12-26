@@ -3,10 +3,11 @@
 import { printPartsOf } from "@/lib/design";
 import { isGarment } from "@/lib/garments";
 import { areasOf } from "@/lib/tee-pattern";
-import { checkoutSchema, fieldErrors, priceOrder, type CheckoutInput, type OrderDesign, type PricingVariant } from "@/lib/checkout";
+import { checkoutSchema, fieldErrors, needsOnlinePayment, priceOrder, type CheckoutInput, type OrderDesign, type PricingVariant } from "@/lib/checkout";
 import { createServiceClient } from "@/lib/supabase/server";
 import { createPaymobCheckout, paymobConfig } from "./paymob";
 import { notifyOrder } from "./order-notifications";
+import { getFreeShippingFrom } from "./products";
 import { getUser } from "./session";
 import { siteUrl } from "./site-url";
 import { currentVisitorId } from "./visitor";
@@ -29,7 +30,7 @@ export type PlaceOrderResult =
   | { ok: true; orderId: string; redirectUrl?: string }
   | { ok: false; error: "invalid"; fields: Record<string, string> }
   | { ok: false; error: "unavailable" | "outOfStock"; variantId: string }
-  | { ok: false; error: "paymentUnavailable" | "notConfigured" | "generic" };
+  | { ok: false; error: "onlineOnly" | "paymentUnavailable" | "notConfigured" | "generic" };
 
 /**
  * Place an order from the checkout form. Everything the browser sends is re-validated, prices and
@@ -40,6 +41,7 @@ export async function placeOrder(input: CheckoutInput): Promise<PlaceOrderResult
   const parsed = checkoutSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "invalid", fields: fieldErrors(parsed.error) };
   const d = parsed.data;
+  if (d.paymentMethod === "cod" && needsOnlinePayment(d.items)) return { ok: false, error: "onlineOnly" };
 
   if (!process.env.SUPABASE_SECRET_KEY) {
     console.error("placeOrder: SUPABASE_SECRET_KEY is not set");
@@ -49,7 +51,7 @@ export async function placeOrder(input: CheckoutInput): Promise<PlaceOrderResult
 
   const db = createServiceClient();
   const designIds = [...new Set(d.items.flatMap((i) => (i.designId ? [i.designId] : [])))];
-  const [{ data: zone }, { data: variants, error: variantsError }, user, { data: settings }] = await Promise.all([
+  const [{ data: zone }, { data: variants, error: variantsError }, user, { data: settings }, freeShippingFrom] = await Promise.all([
     db.from("shipping_zones").select("id, fee, governorate_en, governorate_ar").eq("id", d.zoneId).maybeSingle(),
     db
       .from("product_variants")
@@ -58,6 +60,7 @@ export async function placeOrder(input: CheckoutInput): Promise<PlaceOrderResult
       .returns<PricingVariant[]>(),
     getUser(),
     db.from("shop_settings").select("custom_print_price, custom_second_side_price, custom_sleeve_price").eq("id", 1).maybeSingle(),
+    getFreeShippingFrom(),
   ]);
   if (!zone) return { ok: false, error: "invalid", fields: { zoneId: "invalid" } };
   if (variantsError) {
@@ -73,7 +76,7 @@ export async function placeOrder(input: CheckoutInput): Promise<PlaceOrderResult
       secondSidePrice: settings?.custom_second_side_price ?? 0,
       sleevePrice: settings?.custom_sleeve_price ?? null,
     },
-  });
+  }, freeShippingFrom);
   if (!priced.ok) return { ok: false, error: priced.error, variantId: priced.variantId };
 
   const address = {

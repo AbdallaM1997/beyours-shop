@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { aiConfigured } from "@/server/ai/client";
-import { remainingFrom, runStudioRequest, usageToday } from "@/server/ai/generate";
-import { DAILY_LIMIT } from "@/server/ai/guard";
+import { allowance, runStudioRequest } from "@/server/ai/generate";
+import { GUEST_DAILY_LIMIT } from "@/server/ai/guard";
 import { identify } from "@/server/visitor";
 
 // About 3 MB of base64: the Studio shrinks photos to 1024 px before sending.
@@ -19,9 +19,8 @@ const Body = z.object({
 
 /** How many free Studio requests are left today. */
 export async function GET() {
-  if (!aiConfigured() || !process.env.SUPABASE_SECRET_KEY) return NextResponse.json({ remaining: 0, limit: DAILY_LIMIT, available: false });
-  const remaining = remainingFrom(await usageToday(await identify()));
-  return NextResponse.json({ remaining, limit: DAILY_LIMIT, available: true });
+  if (!aiConfigured() || !process.env.SUPABASE_SECRET_KEY) return NextResponse.json({ remaining: 0, limit: GUEST_DAILY_LIMIT, loginHelps: false, available: false });
+  return NextResponse.json({ ...(await allowance(await identify())), available: true });
 }
 
 export async function POST(req: Request) {

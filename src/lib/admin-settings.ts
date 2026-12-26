@@ -69,6 +69,14 @@ export function parseShippingForm(entries: Iterable<[string, FormDataEntryValue]
   return { ok: true, updates };
 }
 
+/** The "free delivery from" input (EGP). Empty turns the offer off; 0 is refused (set the fees to 0 instead). */
+export function parseFreeFrom(input: string): { ok: true; value: Piasters | null } | { ok: false } {
+  const text = toLatinDigits(input).trim();
+  if (text === "") return { ok: true, value: null };
+  const value = egpToPiasters(text);
+  return value === null || value <= 0 ? { ok: false } : { ok: true, value };
+}
+
 /** EGP text for the fee input. */
 export const feeInputValue = (fee: Piasters) => piastersToEgp(fee);
 

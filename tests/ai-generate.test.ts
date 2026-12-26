@@ -25,7 +25,7 @@ vi.mock("@/lib/supabase/server", () => ({ createServiceClient: () => ({ from: ()
 vi.mock("@/server/ai/client", () => ({ ai: () => ({ models: { generateContent } }), aiConfigured: () => true }));
 vi.mock("@/server/ai/moderation", () => ({ checkRequest: (...a: unknown[]) => checkRequest(...a), checkImage: (...a: unknown[]) => checkImage(...a) }));
 
-const { runStudioRequest, remainingFrom, OPTION_COUNT } = await import("@/server/ai/generate");
+const { allowance, runStudioRequest, remainingFrom, OPTION_COUNT } = await import("@/server/ai/generate");
 
 const who = { userId: null, visitorId: "4b8e6a1c-0000-4000-8000-000000000001", ipHash: "abc" };
 const drawn = (data: string) => ({
@@ -45,9 +45,20 @@ beforeEach(() => {
 
 describe("remainingFrom", () => {
   it("takes the lower of the customer and IP allowance", () => {
-    expect(remainingFrom({ mine: 3, ip: 0 })).toBe(7);
-    expect(remainingFrom({ mine: 0, ip: 28 })).toBe(2);
-    expect(remainingFrom({ mine: 12, ip: 0 })).toBe(0);
+    expect(remainingFrom({ mine: 1, ip: 0 }, false)).toBe(2);
+    expect(remainingFrom({ mine: 1, ip: 0 }, true)).toBe(4);
+    expect(remainingFrom({ mine: 0, ip: 28 }, false)).toBe(2);
+    expect(remainingFrom({ mine: 12, ip: 0 }, true)).toBe(0);
+  });
+});
+
+describe("allowance", () => {
+  it("offers a login to guests only when it would give more tries", async () => {
+    usage = { mine: 3, ip: 3 };
+    expect(await allowance(who)).toEqual({ remaining: 0, limit: 3, loginHelps: true });
+    expect(await allowance({ ...who, userId: "u1" })).toEqual({ remaining: 2, limit: 5, loginHelps: false });
+    usage = { mine: 0, ip: 30 };
+    expect(await allowance(who)).toEqual({ remaining: 0, limit: 3, loginHelps: false });
   });
 });
 
@@ -55,7 +66,7 @@ describe("runStudioRequest", () => {
   it("draws 4 options with the brand prompt, checks each and logs the cost", async () => {
     const res = await runStudioRequest({ mode: "generate", prompt: " a happy  dinosaur ", style: "pixel", who });
 
-    expect(res).toEqual({ ok: true, images: ["img1", "img2", "img3", "img4"].map((data) => ({ mimeType: "image/png", data })), remaining: 9 });
+    expect(res).toEqual({ ok: true, images: ["img1", "img2", "img3", "img4"].map((data) => ({ mimeType: "image/png", data })), remaining: 2 });
     expect(generateContent).toHaveBeenCalledTimes(OPTION_COUNT);
     const sent = generateContent.mock.calls[0][0];
     expect(sent.contents[0].parts[0].text).toContain("thick black outline");
@@ -70,7 +81,7 @@ describe("runStudioRequest", () => {
   });
 
   it("stops at the daily limit without calling any model", async () => {
-    usage = { mine: 10, ip: 10 };
+    usage = { mine: 3, ip: 3 };
     expect(await runStudioRequest({ mode: "generate", prompt: "rocket", who })).toEqual({ ok: false, reason: "rate_limited", remaining: 0 });
     usage = { mine: 0, ip: 30 };
     expect(await runStudioRequest({ mode: "generate", prompt: "rocket", who })).toMatchObject({ reason: "rate_limited" });
@@ -81,7 +92,7 @@ describe("runStudioRequest", () => {
 
   it("blocks known characters with the word guard before any model call", async () => {
     const res = await runStudioRequest({ mode: "generate", prompt: "Spiderman on a bike", who });
-    expect(res).toEqual({ ok: false, reason: "brand_or_character", remaining: 10 });
+    expect(res).toEqual({ ok: false, reason: "brand_or_character", remaining: 3 });
     expect(checkRequest).not.toHaveBeenCalled();
     expect(logged).toHaveLength(0);
   });
@@ -89,7 +100,7 @@ describe("runStudioRequest", () => {
   it("logs a request the safety model refuses and draws nothing", async () => {
     checkRequest.mockResolvedValue({ verdict: "brand_or_character", costUsd: 0.0001 });
     const res = await runStudioRequest({ mode: "generate", prompt: "a famous yellow mouse with red cheeks", who });
-    expect(res).toEqual({ ok: false, reason: "brand_or_character", remaining: 10 });
+    expect(res).toEqual({ ok: false, reason: "brand_or_character", remaining: 3 });
     expect(generateContent).not.toHaveBeenCalled();
     expect(logged[0]).toMatchObject({ images: 0, reason: "brand_or_character", blocked: true, cost_usd: 0.0001 });
   });
@@ -101,14 +112,14 @@ describe("runStudioRequest", () => {
 
     checkImage.mockResolvedValue({ verdict: "unsafe", costUsd: 0 });
     const none = await runStudioRequest({ mode: "generate", prompt: "a robot", who });
-    expect(none).toEqual({ ok: false, reason: "unsafe_result", remaining: 10 });
+    expect(none).toEqual({ ok: false, reason: "unsafe_result", remaining: 3 });
     expect(logged[1]).toMatchObject({ images: 0, reason: "unsafe_result", blocked: true });
   });
 
   it("reports no_image when the model returns no picture", async () => {
     generateContent.mockResolvedValue({ candidates: [{ content: { parts: [{ text: "sorry" }] } }] });
     const res = await runStudioRequest({ mode: "generate", prompt: "a robot", who });
-    expect(res).toEqual({ ok: false, reason: "no_image", remaining: 10 });
+    expect(res).toEqual({ ok: false, reason: "no_image", remaining: 3 });
     expect(checkImage).not.toHaveBeenCalled();
     expect(logged[0]).toMatchObject({ reason: "no_image", images: 0 });
   });
@@ -117,7 +128,7 @@ describe("runStudioRequest", () => {
     const image = { mimeType: "image/png", data: "picked" };
     const res = await runStudioRequest({ mode: "edit", prompt: "make it green", image, who: { ...who, userId: "user-1" } });
 
-    expect(res).toMatchObject({ ok: true, remaining: 9 });
+    expect(res).toMatchObject({ ok: true, remaining: 4 });
     expect(generateContent).toHaveBeenCalledTimes(1);
     const parts = generateContent.mock.calls[0][0].contents[0].parts;
     expect(parts[0].text).toContain("Edit the attached kids' t-shirt print: make it green");
