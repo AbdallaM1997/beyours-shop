@@ -87,14 +87,14 @@ export default async function ExperiencePage({ params }: Props) {
       {/* The result */}
       <section className="relative isolate overflow-hidden bg-brand-violet px-4 pt-14 text-paper">
         <Image src="/brand/hero-bg.webp" alt="" fill sizes="100vw" className="-z-10 animate-breathe object-cover motion-reduce:animate-none" />
-        <div className="mx-auto grid max-w-5xl items-end gap-6 md:grid-cols-2">
-          <div className="reveal flex flex-col items-center gap-3 pb-6 text-center md:items-start md:pb-20 md:text-start">
-            <h2 className="font-display text-5xl font-bold [text-shadow:0.05em_0.07em_0_rgb(0_0_0/0.7)]">{t("resultTitle")}</h2>
-            <p className="animate-jelly font-display text-3xl font-bold text-brand-lime [text-shadow:2px_2px_0_#000]">{t("resultBody")}</p>
+        <div className="mx-auto grid max-w-6xl items-center justify-center gap-6 md:grid-cols-[auto_minmax(0,420px)] md:gap-10 lg:gap-16">
+          <div className="reveal flex flex-col items-center gap-3 text-center md:items-start md:gap-5 md:pb-14 md:text-start">
+            <h2 className="font-display text-[clamp(3rem,7.5vw,6.5rem)] font-bold leading-tight [text-shadow:0.05em_0.07em_0_rgb(0_0_0/0.7)]">{t("resultTitle")}</h2>
+            <p className="animate-jelly font-display text-[clamp(2rem,5vw,4.25rem)] font-bold leading-tight text-brand-lime [text-shadow:0.05em_0.07em_0_#000]">{t("resultBody")}</p>
           </div>
-          <div className="relative mx-auto w-full max-w-[340px]">
+          <div className="relative mx-auto w-full max-w-[340px] md:max-w-none">
             <div className="origin-bottom animate-hop">
-              <Image src="/brand/hero-kid.png" alt={tb("kidAlt")} width={705} height={887} sizes="340px" className="h-auto w-full" />
+              <Image src="/brand/hero-kid.png" alt={tb("kidAlt")} width={705} height={887} sizes="(min-width: 768px) 420px, 340px" className="h-auto w-full" />
             </div>
             <span aria-hidden="true" className="absolute end-[-4%] top-[4%] z-10 origin-bottom-left animate-bubble rounded-2xl border-[3px] border-ink bg-paper px-3 py-1.5 font-display text-xl font-bold text-ink shadow-sticker rtl:origin-bottom-right">
               {tb("bubble")}
