@@ -88,3 +88,20 @@ test("the product page follows Figma frame 02", async ({ page }) => {
   await page.goto("/ar/product/big-mouth-tee");
   await expect(page.getByRole("navigation", { name: "مسار الصفحة" }).getByRole("link", { name: "المتجر" })).toHaveAttribute("href", "/ar/shop");
 });
+
+test("an order with a custom design can't be paid on delivery", async ({ page }) => {
+  await page.goto("/en/cart");
+  await page.evaluate(() => {
+    const id = "11111111-1111-4111-8111-111111111111";
+    const line = { variantId: id, slug: "custom-tee", name: { en: "Custom tee", ar: "تيشيرت بتصميمك" }, size: "6-7", color: "white", unitPrice: 40000, customPrint: 14900, qty: 1, maxQty: 5, designId: id };
+    localStorage.setItem("beyours-cart-v1", JSON.stringify([line]));
+  });
+  await page.reload();
+  await expect(page.locator("aside")).toContainText("paid online");
+
+  // The tests run without Paymob, so there is no way to pay for it.
+  await page.goto("/en/checkout");
+  await expect(page.getByRole("main").getByText("online payment isn’t working")).toBeVisible();
+  await expect(page.getByRole("radio")).toHaveCount(0);
+  await expect(page.locator("aside").getByRole("button")).toBeDisabled();
+});

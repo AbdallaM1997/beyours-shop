@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { FunHero, FunTitle } from "@/components/fun/FunHero";
+import { PopOutScreen } from "@/components/fun/PopOutScreen";
 import { Sticker } from "@/components/fun/Sticker";
 import { ButtonLink } from "@/components/ui/Button";
-import { TeeShape } from "@/components/ui/TeeShape";
 import type { Locale } from "@/i18n/routing";
 import { cn } from "@/lib/cn";
 import { pageMetadata } from "@/lib/seo";
@@ -19,7 +19,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return pageMetadata({ locale, path: "/experience", title: `${t("title")} · BeYours`, description: t("lead") });
 }
 
-/** A step's picture: a screenshot, or a little drawn scene for the steps that have none. */
+/** A step's picture: a framed screenshot, or (steps 3 and 4) a screen in 3D with the drawing floating off the tee. */
 function StepArt({ n, alt }: { n: number; alt: string }) {
   const frame = "relative aspect-[9/5] w-full overflow-hidden rounded-2xl border-[3px] border-ink";
   const shot = (src: string, w: number, h: number) => (
@@ -31,24 +31,14 @@ function StepArt({ n, alt }: { n: number; alt: string }) {
   if (n === 1) return shot("/home/step-upload.webp", 900, 496);
   if (n === 2) return shot("/home/step-ai.webp", 900, 479);
   if (n === 5) return shot("/home/step-deliver.webp", 900, 584);
-  if (n === 3)
-    // The tee spinning round, like the Studio's 3D view.
-    return (
-      <div aria-hidden="true" className={cn(frame, "grid place-items-center bg-mist [perspective:600px]")}>
-        <div className="relative w-28 animate-spin-y md:w-32 [transform-style:preserve-3d]">
-          <TeeShape color="var(--color-brand-yellow)" className="w-full" />
-          <span className="absolute inset-x-0 top-[38%] text-center font-display text-lg font-bold text-brand-pink [text-shadow:1px_1px_0_#000]">★ 3D ★</span>
-        </div>
-        <span className="absolute bottom-3 start-4 animate-twinkle text-2xl text-brand-pink">✦</span>
-        <span className="absolute end-5 top-3 animate-twinkle text-xl text-brand-lime [animation-delay:-1s]">✦</span>
-      </div>
-    );
-  // n === 4: a magnifying glass looking over the design.
+  // n === 4: the drawing pops off the tee on the team's orders screen, and gets its tick.
   return (
-    <div aria-hidden="true" className={cn(frame, "grid place-items-center bg-brand-lime")}>
-      <TeeShape color="var(--color-paper)" className="w-28 md:w-32" />
-      <span className="absolute start-[38%] top-[22%] animate-scan text-5xl md:text-6xl">🔍</span>
-      <span className="absolute end-5 top-4 grid size-10 animate-pop-in place-items-center rounded-full border-[3px] border-ink bg-paper text-xl [animation-delay:1s]">✓</span>
+    <div className="relative">
+      <PopOutScreen kind={n === 3 ? "studio" : "orders"} alt={alt} />
+      <span aria-hidden="true" className="absolute -left-2 bottom-2 animate-twinkle text-3xl text-brand-pink">✦</span>
+      {n === 4 && (
+        <span aria-hidden="true" className="absolute -right-1 top-[24%] grid size-10 animate-wiggle place-items-center rounded-full border-[3px] border-ink bg-brand-lime text-xl font-bold shadow-sticker">✓</span>
+      )}
     </div>
   );
 }
@@ -97,14 +87,14 @@ export default async function ExperiencePage({ params }: Props) {
       {/* The result */}
       <section className="relative isolate overflow-hidden bg-brand-violet px-4 pt-14 text-paper">
         <Image src="/brand/hero-bg.webp" alt="" fill sizes="100vw" className="-z-10 animate-breathe object-cover motion-reduce:animate-none" />
-        <div className="mx-auto grid max-w-5xl items-end gap-6 md:grid-cols-2">
-          <div className="reveal flex flex-col items-center gap-3 pb-6 text-center md:items-start md:pb-20 md:text-start">
-            <h2 className="font-display text-5xl font-bold [text-shadow:0.05em_0.07em_0_rgb(0_0_0/0.7)]">{t("resultTitle")}</h2>
-            <p className="animate-jelly font-display text-3xl font-bold text-brand-lime [text-shadow:2px_2px_0_#000]">{t("resultBody")}</p>
+        <div className="mx-auto grid max-w-6xl items-center justify-center gap-6 md:grid-cols-[auto_minmax(0,420px)] md:gap-10 lg:gap-16">
+          <div className="reveal flex flex-col items-center gap-3 text-center md:items-start md:gap-5 md:pb-14 md:text-start">
+            <h2 className="font-display text-[clamp(3rem,7.5vw,6.5rem)] font-bold leading-tight [text-shadow:0.05em_0.07em_0_rgb(0_0_0/0.7)]">{t("resultTitle")}</h2>
+            <p className="animate-jelly font-display text-[clamp(2rem,5vw,4.25rem)] font-bold leading-tight text-brand-lime [text-shadow:0.05em_0.07em_0_#000]">{t("resultBody")}</p>
           </div>
-          <div className="relative mx-auto w-full max-w-[340px]">
+          <div className="relative mx-auto w-full max-w-[340px] md:max-w-none">
             <div className="origin-bottom animate-hop">
-              <Image src="/brand/hero-kid.png" alt={tb("kidAlt")} width={705} height={887} sizes="340px" className="h-auto w-full" />
+              <Image src="/brand/hero-kid.png" alt={tb("kidAlt")} width={705} height={887} sizes="(min-width: 768px) 420px, 340px" className="h-auto w-full" />
             </div>
             <span aria-hidden="true" className="absolute end-[-4%] top-[4%] z-10 origin-bottom-left animate-bubble rounded-2xl border-[3px] border-ink bg-paper px-3 py-1.5 font-display text-xl font-bold text-ink shadow-sticker rtl:origin-bottom-right">
               {tb("bubble")}

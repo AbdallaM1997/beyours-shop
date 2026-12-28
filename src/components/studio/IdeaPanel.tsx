@@ -3,6 +3,7 @@
 import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useId, useState } from "react";
 import { Button } from "@/components/ui/Button";
+import { Link } from "@/i18n/navigation";
 import { cn } from "@/lib/cn";
 import { formatNumber } from "@/lib/price";
 import type { StudioStyle } from "@/server/ai/guard";
@@ -18,6 +19,8 @@ type Props = {
   aiAvailable: boolean;
   remaining: number | null;
   limit: number;
+  /** Not logged in, and logging in gives more free tries. */
+  loginHelps: boolean;
   busy: "generate" | "change" | null;
   error: string | null;
   options: Option[];
@@ -194,6 +197,11 @@ export function IdeaPanel(p: Props) {
             <p className="text-xs text-muted" aria-live="polite">
               {p.aiAvailable ? (p.remaining !== null ? t("left", { remaining: num(p.remaining), limit: num(p.limit) }) : " ") : t("aiOff")}
             </p>
+            {p.aiAvailable && p.remaining === 0 && p.loginHelps && (
+              <Link href={{ pathname: "/login", query: { next: `/${locale}/studio` } }} target="_blank" className="text-center text-sm font-bold text-brand-blue underline">
+                {t("loginForMore")}
+              </Link>
+            )}
           </div>
         </>
       )}

@@ -31,7 +31,7 @@ performance pass. What's left is mostly real content, live accounts and a deploy
       Consumer Protection Law no. 181 of 2018), fill in every [bracketed] item (legal name, address,
       registration / tax number, contact email, WhatsApp, VAT, how long records are kept, return
       shipping and cash refunds), then set `LEGAL_DRAFT` to false in `src/lib/legal.ts`.
-- [ ] **Delivery fees and times.** All 27 governorates are set (EGP 60–110), but every one says
+- [ ] **Delivery fees and times.** All 27 governorates are set (EGP 90–150 and free from EGP 1,400 once migration `0014_delivery_fees.sql` is pushed), but every one says
       "2-4" days. Check the far ones (Upper Egypt, Sinai, Red Sea, New Valley, Matrouh) in
       Admin → Settings → Delivery fees.
 
@@ -81,6 +81,7 @@ performance pass. What's left is mostly real content, live accounts and a deploy
 
 - [ ] The keys in use are **test keys**. Get the live secret key, public key, HMAC secret and the
       live card and wallet integration IDs, and put them in Vercel's Production variables.
+      **Custom designs can't be sold without this:** they are paid online only.
 - [ ] In the Paymob dashboard set the transaction processed callback to
       `https://<domain>/api/paymob/webhook` and the response callback to
       `https://<domain>/api/paymob/return`.

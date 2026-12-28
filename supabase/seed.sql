@@ -13,12 +13,12 @@ cross join (values ('white'), ('blue'), ('pink'), ('yellow')) as c(color);
 
 -- Placeholder fees (piasters) — replace with your courier's real prices.
 insert into public.shipping_zones (governorate_en, governorate_ar, fee) values
-  ('Cairo', 'القاهرة', 6000), ('Giza', 'الجيزة', 6000), ('Alexandria', 'الإسكندرية', 7000),
-  ('Qalyubia', 'القليوبية', 6500), ('Sharqia', 'الشرقية', 7000), ('Dakahlia', 'الدقهلية', 7000),
-  ('Gharbia', 'الغربية', 7000), ('Monufia', 'المنوفية', 7000), ('Beheira', 'البحيرة', 7500),
-  ('Kafr El Sheikh', 'كفر الشيخ', 7500), ('Damietta', 'دمياط', 7500), ('Port Said', 'بورسعيد', 7500),
-  ('Ismailia', 'الإسماعيلية', 7500), ('Suez', 'السويس', 7500), ('Faiyum', 'الفيوم', 8000),
-  ('Beni Suef', 'بني سويف', 8000), ('Minya', 'المنيا', 8500), ('Asyut', 'أسيوط', 9000),
-  ('Sohag', 'سوهاج', 9000), ('Qena', 'قنا', 9500), ('Luxor', 'الأقصر', 9500), ('Aswan', 'أسوان', 10000),
-  ('Red Sea', 'البحر الأحمر', 10000), ('Matrouh', 'مطروح', 10000), ('New Valley', 'الوادي الجديد', 11000),
-  ('North Sinai', 'شمال سيناء', 11000), ('South Sinai', 'جنوب سيناء', 11000);
+  ('Cairo', 'القاهرة', 9000), ('Giza', 'الجيزة', 9000), ('Alexandria', 'الإسكندرية', 9500),
+  ('Qalyubia', 'القليوبية', 10500), ('Sharqia', 'الشرقية', 10500), ('Dakahlia', 'الدقهلية', 10500),
+  ('Gharbia', 'الغربية', 10500), ('Monufia', 'المنوفية', 10500), ('Beheira', 'البحيرة', 10500),
+  ('Kafr El Sheikh', 'كفر الشيخ', 10500), ('Damietta', 'دمياط', 10500), ('Port Said', 'بورسعيد', 10500),
+  ('Ismailia', 'الإسماعيلية', 10500), ('Suez', 'السويس', 10500), ('Faiyum', 'الفيوم', 13500),
+  ('Beni Suef', 'بني سويف', 13500), ('Minya', 'المنيا', 13500), ('Asyut', 'أسيوط', 13500),
+  ('Sohag', 'سوهاج', 13500), ('Qena', 'قنا', 13500), ('Luxor', 'الأقصر', 13500), ('Aswan', 'أسوان', 13500),
+  ('Red Sea', 'البحر الأحمر', 15000), ('Matrouh', 'مطروح', 15000), ('New Valley', 'الوادي الجديد', 15000),
+  ('North Sinai', 'شمال سيناء', 15000), ('South Sinai', 'جنوب سيناء', 15000);

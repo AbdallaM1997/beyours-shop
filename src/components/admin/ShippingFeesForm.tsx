@@ -9,7 +9,7 @@ export type ZoneView = { id: number; governorate: { en: string; ar: string }; fe
 const input = "w-full rounded-xl border-2 border-ink bg-paper px-2.5 py-1.5 aria-[invalid=true]:border-brand-pink disabled:bg-mist";
 
 /** Delivery fee (EGP) and time (days) per governorate. Only the owner can save. */
-export function ShippingFeesForm({ zones, canEdit }: { zones: ZoneView[]; canEdit: boolean }) {
+export function ShippingFeesForm({ zones, freeFrom, canEdit }: { zones: ZoneView[]; freeFrom: number | null; canEdit: boolean }) {
   const [state, action, pending] = useActionState(saveShippingFees, {});
   const bad = (name: string) => !!state.fields?.[name];
   const value = (name: string, fallback: string) => state.values?.[name] ?? fallback;
@@ -18,6 +18,23 @@ export function ShippingFeesForm({ zones, canEdit }: { zones: ZoneView[]; canEdi
 
   return (
     <form action={action} className="flex flex-col gap-3">
+      <div className="flex flex-col gap-1">
+        <label htmlFor="freeFrom" className="font-extrabold">Free delivery from (EGP)</label>
+        <input
+          key={`free-${version}`}
+          id="freeFrom"
+          name="freeFrom"
+          inputMode="decimal"
+          dir="ltr"
+          disabled={!canEdit}
+          defaultValue={value("freeFrom", freeFrom === null ? "" : feeInputValue(freeFrom))}
+          placeholder="Empty = no free delivery"
+          aria-invalid={bad("freeFrom")}
+          aria-describedby="freeFromHelp"
+          className={`${input} max-w-60`}
+        />
+        <span id="freeFromHelp" className="text-sm text-muted">Orders of this subtotal or more pay no delivery fee, in every governorate.</span>
+      </div>
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
           <thead>
@@ -72,7 +89,7 @@ export function ShippingFeesForm({ zones, canEdit }: { zones: ZoneView[]; canEdi
           </button>
           {state.saved !== undefined && (
             <span role="status" className="font-bold text-brand-blue">
-              {state.saved === 0 ? "Nothing changed." : `Saved ${state.saved} ${state.saved === 1 ? "governorate" : "governorates"}.`}
+              Saved.
             </span>
           )}
           {state.error && <span role="alert" className="font-bold text-brand-pink">{state.error}</span>}

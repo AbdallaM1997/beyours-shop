@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { checkRoleChange, parseAddMemberForm, parseShippingForm } from "@/lib/admin-settings";
+import { checkRoleChange, parseAddMemberForm, parseFreeFrom, parseShippingForm } from "@/lib/admin-settings";
 import { parsePrintPricesForm } from "@/lib/shop-settings";
 import { createClient, createServiceClient } from "@/lib/supabase/server";
 import { findUserIdByEmail } from "./admin-team";
@@ -51,14 +51,23 @@ export async function saveShippingFees(_prev: ShippingFormState, formData: FormD
   const { data: zones, error: loadError } = await supabase.from("shipping_zones").select("id, fee, days");
   if (loadError || !zones) return { error: "Couldn't load the delivery fees." };
 
-  const values = Object.fromEntries([...formData.entries()].filter(([k, v]) => /^(fee|days):\d+$/.test(k) && typeof v === "string")) as Record<string, string>;
+  const values = Object.fromEntries([...formData.entries()].filter(([k, v]) => /^((fee|days):\d+|freeFrom)$/.test(k) && typeof v === "string")) as Record<string, string>;
   const parsed = parseShippingForm(formData.entries(), zones);
-  if (!parsed.ok) return { error: "Please fix the highlighted fields.", fields: parsed.fields, values };
+  const freeFrom = parseFreeFrom(values.freeFrom ?? "");
+  if (!parsed.ok || !freeFrom.ok) {
+    return { error: "Please fix the highlighted fields.", fields: { ...(parsed.ok ? {} : parsed.fields), ...(freeFrom.ok ? {} : { freeFrom: "price" }) }, values };
+  }
 
   for (const u of parsed.updates) {
     const { data, error } = await supabase.from("shipping_zones").update({ fee: u.fee, days: u.days }).eq("id", u.id).select("id");
     if (error || !data?.length) return { error: "Couldn't save every fee. Refresh to see what was saved.", values };
   }
+  const { data: settings, error: settingsError } = await supabase
+    .from("shop_settings")
+    .update({ free_shipping_from: freeFrom.value, updated_by: staff.id })
+    .eq("id", 1)
+    .select("id");
+  if (settingsError || !settings?.length) return { error: "The fees are saved, but the free delivery amount isn't. Try again.", values };
   // Checkout, the cart and the Shipping & returns page read these.
   revalidatePath("/", "layout");
   return { saved: parsed.updates.length };

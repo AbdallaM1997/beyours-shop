@@ -78,6 +78,8 @@ export function Studio({ aiAvailable, limit, signedIn, initial, loadFailed, offe
   const [garment, setGarment] = useState<Garment>(initial ? garmentOf(initial.scene) : (startGarment ?? "tee"));
   const offer = offers?.[garment] ?? null;
   const [remaining, setRemaining] = useState<number | null>(null);
+  const [dayLimit, setDayLimit] = useState(limit);
+  const [loginHelps, setLoginHelps] = useState(false);
   const [busy, setBusy] = useState<"generate" | "change" | "cutout" | null>(null);
   const [cutError, setCutError] = useState<"none" | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -92,13 +94,26 @@ export function Studio({ aiAvailable, limit, signedIn, initial, loadFailed, offe
   const stageRef = useRef<HTMLElement>(null);
   const saveRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
+  const loadAllowance = useCallback(() => {
     if (!aiAvailable) return;
     fetch("/api/ai/generate")
       .then((r) => r.json())
-      .then((d: { remaining?: number }) => setRemaining(d.remaining ?? 0))
+      .then((d: { remaining?: number; limit?: number; loginHelps?: boolean }) => {
+        setRemaining(d.remaining ?? 0);
+        if (d.limit) setDayLimit(d.limit);
+        setLoginHelps(!!d.loginHelps);
+      })
       .catch(() => setRemaining(null));
   }, [aiAvailable]);
+  useEffect(() => loadAllowance(), [loadAllowance]);
+
+  // The login page opens in another tab (the design here isn't lost): look again on coming back.
+  const usedUp = remaining === 0;
+  useEffect(() => {
+    if (!usedUp) return;
+    window.addEventListener("focus", loadAllowance);
+    return () => window.removeEventListener("focus", loadAllowance);
+  }, [usedUp, loadAllowance]);
 
   const onReady = useCallback(
     (ed: StudioEditor) => {
@@ -295,7 +310,8 @@ export function Studio({ aiAvailable, limit, signedIn, initial, loadFailed, offe
           startTab={startTab}
           aiAvailable={aiAvailable}
           remaining={remaining}
-          limit={limit}
+          limit={dayLimit}
+          loginHelps={loginHelps}
           busy={busy === "cutout" ? null : busy}
           error={error}
           options={options}

@@ -27,8 +27,8 @@ describe("AI prompt guard", () => {
   });
 
   it("enforces the daily limit", () => {
-    expect(isOverDailyLimit(9)).toBe(false);
-    expect(isOverDailyLimit(10)).toBe(true);
+    expect(isOverDailyLimit(4)).toBe(false);
+    expect(isOverDailyLimit(5)).toBe(true);
   });
 });
 

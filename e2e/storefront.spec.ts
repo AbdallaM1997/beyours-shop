@@ -92,7 +92,7 @@ test.describe("phone menu", () => {
       // Wide screens show the links in the header instead.
       await expect(menu).toBeHidden();
       const header = page.getByRole("banner");
-      for (const name of ["Be Shop", "Unique ideas", "Real experience", "About us"]) await expect(header.getByRole("link", { name })).toBeVisible();
+      for (const name of ["Shop", "Ideas", "Experience", "About"]) await expect(header.getByRole("link", { name, exact: true })).toBeVisible();
       // Boys, girls and baby are shop filters now, not header links.
       await expect(header.getByRole("link", { name: "Girls" })).toHaveCount(0);
       return;
@@ -106,7 +106,7 @@ test.describe("phone menu", () => {
     await expect(menu).toBeFocused();
 
     await menu.click();
-    await page.getByRole("banner").getByRole("link", { name: "About us" }).click();
+    await page.getByRole("banner").getByRole("link", { name: "About", exact: true }).click();
     await expect(page).toHaveURL(/\/en\/about$/);
     await expect(page.getByRole("heading", { level: 1, name: "About us" })).toBeVisible();
     await expect(menu).toHaveAttribute("aria-expanded", "false");
@@ -120,7 +120,7 @@ test.describe("phone menu", () => {
     test.skip(!isMobile, "phone only");
     await page.goto("/ar");
     await page.getByRole("button", { name: "القائمة" }).click();
-    await page.getByRole("banner").getByRole("link", { name: "إزاي نجيب أفكار تحفة" }).click();
+    await page.getByRole("banner").getByRole("link", { name: "أفكار", exact: true }).click();
     await expect(page).toHaveURL(/\/ar\/ideas$/);
   });
 });

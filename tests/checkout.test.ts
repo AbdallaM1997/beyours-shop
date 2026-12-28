@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkoutSchema, fieldErrors, mergeItems, priceOrder, type OrderDesign, type PricingVariant } from "@/lib/checkout";
+import { checkoutSchema, deliveryFee, fieldErrors, mergeItems, needsOnlinePayment, priceOrder, type OrderDesign, type PricingVariant } from "@/lib/checkout";
 
 const V1 = "11111111-1111-4111-8111-111111111111";
 const V2 = "22222222-2222-4222-8222-222222222222";
@@ -77,6 +77,20 @@ describe("priceOrder", () => {
   it("rejects missing or inactive products", () => {
     expect(priceOrder([{ variantId: V2, qty: 1 }], [variant(V1)], 0)).toEqual({ ok: false, error: "unavailable", variantId: V2 });
     expect(priceOrder([{ variantId: V1, qty: 1 }], [variant(V1, { product: { ...variant(V1).product, is_active: false } })], 0)).toMatchObject({ ok: false, error: "unavailable" });
+  });
+});
+
+describe("delivery and payment rules", () => {
+  it("makes delivery free from the set subtotal", () => {
+    expect(deliveryFee(139900, 9000, 140000)).toBe(9000);
+    expect(deliveryFee(140000, 9000, 140000)).toBe(0);
+    expect(deliveryFee(999999, 9000, null)).toBe(9000);
+    expect(priceOrder([{ variantId: V1, qty: 4 }], [variant(V1)], 9000, undefined, 140000)).toMatchObject({ ok: true, shippingFee: 0, total: 180000 });
+  });
+
+  it("asks for online payment as soon as one line is a custom design", () => {
+    expect(needsOnlinePayment([{}, {}])).toBe(false);
+    expect(needsOnlinePayment([{}, { designId: V2 }])).toBe(true);
   });
 });
 

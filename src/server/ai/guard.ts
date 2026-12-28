@@ -62,10 +62,14 @@ const STYLE_HINTS: Record<StudioStyle, string> = {
   watercolor: "soft watercolor with a clean outline",
 };
 
-/** Free Studio requests per customer (signed-in user or browser) in 24 hours. */
-export const DAILY_LIMIT = 10;
+/** Free Studio requests in 24 hours for a visitor who isn't logged in (each one costs up to about EGP 10). */
+export const GUEST_DAILY_LIMIT = 3;
+/** Free Studio requests in 24 hours for a signed-in customer. */
+export const DAILY_LIMIT = 5;
 /** Per IP address, so clearing cookies doesn't reset the limit (families share one connection). */
 export const DAILY_IP_LIMIT = 30;
+
+export const dailyLimitFor = (signedIn: boolean) => (signedIn ? DAILY_LIMIT : GUEST_DAILY_LIMIT);
 
 export function isOverDailyLimit(usedToday: number, limit = DAILY_LIMIT): boolean {
   return usedToday >= limit;
